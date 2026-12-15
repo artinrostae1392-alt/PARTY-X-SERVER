@@ -30,6 +30,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                     if(username==null) json(JSONObject().put("error","unauthorized"),Response.Status.UNAUTHORIZED)
                     else when(session.uri) {
                         "/api/auth/password" -> { val r=backend.setPassword(token,b.optString("currentPassword"),b.optString("newPassword")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        // Account security: recovery code, two-factor and session management.
                         "/api/auth/security" -> json(backend.security(token))
                         "/api/auth/recovery/change" -> json(backend.changeRecoveryCode(token))
                         "/api/auth/sessions/revoke-all" -> json(backend.revokeAllSessions(token))
