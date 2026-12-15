@@ -7,8 +7,11 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
+import javax.crypto.Cipher
 import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 import kotlin.random.Random
 
 class PartyXBackend(private val root: File) {
@@ -49,6 +52,34 @@ class PartyXBackend(private val root: File) {
     }
     private fun salt(): ByteArray = ByteArray(16).also { random.nextBytes(it) }
     private fun tokenDigest(token: String): String = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)))
+    private fun recoveryKey(): ByteArray = MessageDigest.getInstance("SHA-256").digest(adminKeyFile.readText().trim().toByteArray(Charsets.UTF_8))
+    private fun encryptRecoveryCode(code: String): String {
+        val nonce = ByteArray(12).also { random.nextBytes(it) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(recoveryKey(), "AES"), GCMParameterSpec(128, nonce))
+        return Base64.getEncoder().encodeToString(nonce + cipher.doFinal(code.toByteArray(Charsets.UTF_8)))
+    }
+    private fun decryptRecoveryCode(value: String): String {
+        val bytes = Base64.getDecoder().decode(value)
+        val nonce = bytes.copyOfRange(0, 12)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(recoveryKey(), "AES"), GCMParameterSpec(128, nonce))
+        return String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
+    }
+    private fun newRecoveryCode(accounts: JSONObject): String {
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        while (true) {
+            val raw = ByteArray(20).also { random.nextBytes(it) }
+            val code = raw.joinToString("") { alphabet[(it.toInt() and 255) % alphabet.length].toString() }.chunked(5).joinToString("-")
+            var used = false
+            val keys = accounts.keys()
+            while (keys.hasNext()) {
+                val existing = accounts.optJSONObject(keys.next())?.optString("recoveryCodeEnc") ?: ""
+                if (existing.isNotBlank() && try { decryptRecoveryCode(existing) == code } catch (_: Exception) { false }) { used = true; break }
+            }
+            if (!used) return code
+        }
+    }
 
     fun register(displayNameInput: String, usernameInput: String, password: String): JSONObject = synchronized(lock) {
         val display = displayNameInput.trim().take(30)
@@ -59,7 +90,9 @@ class PartyXBackend(private val root: File) {
         val key = accountKey(username)
         val accounts = state.getJSONObject("accounts")
         if (accounts.has(key)) return@synchronized JSONObject().put("error", "username_taken")
+        val recoveryCode = newRecoveryCode(accounts)
         val account = JSONObject().put("id", UUID.randomUUID().toString()).put("username", username).put("displayName", display)
+            .put("recoveryCodeEnc", encryptRecoveryCode(recoveryCode)).put("twoFactorEnabled", false)
         if (password.isNotEmpty()) {
             val s = salt()
             account.put("salt", Base64.getEncoder().encodeToString(s)).put("passwordHash", passwordHash(password, s))
@@ -67,18 +100,23 @@ class PartyXBackend(private val root: File) {
         accounts.put(key, account)
         val p = player(username).put("displayName", display)
         save()
-        issueSession(username, display, p)
+        issueSession(username, display, p).put("recoveryCode", recoveryCode)
     }
 
-    fun login(usernameInput: String, password: String): JSONObject = synchronized(lock) {
+    fun login(usernameInput: String, recoveryCodeInput: String, password: String): JSONObject = synchronized(lock) {
         val account = state.getJSONObject("accounts").optJSONObject(accountKey(usernameInput))
             ?: return@synchronized JSONObject().put("error", "account_not_found")
-        if (account.has("passwordHash")) {
-            if (password.isEmpty()) return@synchronized JSONObject().put("error", "password_required")
+        val storedCode = try { decryptRecoveryCode(account.getString("recoveryCodeEnc")) } catch (_: Exception) { "" }
+        val normalized = recoveryCodeInput.trim().uppercase().replace("-", "").chunked(5).joinToString("-")
+        if (storedCode.isBlank() || !MessageDigest.isEqual(storedCode.toByteArray(Charsets.UTF_8), normalized.toByteArray(Charsets.UTF_8)))
+            return@synchronized JSONObject().put("error", "wrong_recovery_code")
+        if (account.optBoolean("twoFactorEnabled", false)) {
+            if (password.isEmpty()) return@synchronized JSONObject().put("error", "two_factor_required")
+            if (!account.has("passwordHash")) return@synchronized JSONObject().put("error", "two_factor_not_configured")
             val salt = Base64.getDecoder().decode(account.getString("salt"))
             val expected = Base64.getDecoder().decode(account.getString("passwordHash"))
             val actual = Base64.getDecoder().decode(passwordHash(password, salt))
-            if (!MessageDigest.isEqual(expected, actual)) return@synchronized JSONObject().put("error", "wrong_password")
+            if (!MessageDigest.isEqual(expected, actual)) return@synchronized JSONObject().put("error", "wrong_two_factor")
         }
         issueSession(account.getString("username"), account.optString("displayName"), player(account.getString("username")))
     }
@@ -102,7 +140,7 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true)
     }
     fun setPassword(token: String, current: String, next: String): JSONObject = synchronized(lock) {
-        val username = sessions[token] ?: return@synchronized JSONObject().put("error", "unauthorized")
+        val username = sessions[tokenDigest(token)] ?: return@synchronized JSONObject().put("error", "unauthorized")
         if (next.isNotEmpty() && next.length < 8) return@synchronized JSONObject().put("error", "password_too_short")
         val account = state.getJSONObject("accounts").getJSONObject(accountKey(username))
         if (account.has("passwordHash")) {
@@ -116,9 +154,43 @@ class PartyXBackend(private val root: File) {
         if (next.isNotEmpty()) {
             val s = salt()
             account.put("salt", Base64.getEncoder().encodeToString(s)).put("passwordHash", passwordHash(next, s))
+        } else account.put("twoFactorEnabled", false)
+        save()
+        JSONObject().put("success", true).put("passwordEnabled", next.isNotEmpty()).put("twoFactorEnabled", account.optBoolean("twoFactorEnabled"))
+    }
+    fun setTwoFactor(token: String, enabled: Boolean): JSONObject = synchronized(lock) {
+        val username = sessions[tokenDigest(token)] ?: return@synchronized JSONObject().put("error", "unauthorized")
+        val account = state.getJSONObject("accounts").getJSONObject(accountKey(username))
+        if (enabled && !account.has("passwordHash")) return@synchronized JSONObject().put("error", "password_setup_required")
+        account.put("twoFactorEnabled", enabled); save()
+        JSONObject().put("success", true).put("twoFactorEnabled", enabled)
+    }
+    fun security(token: String): JSONObject = synchronized(lock) {
+        val username = sessions[tokenDigest(token)] ?: return@synchronized JSONObject().put("error", "unauthorized")
+        val account = state.getJSONObject("accounts").getJSONObject(accountKey(username))
+        val active = JSONArray()
+        for ((digest, owner) in sessions) if (owner == username) active.put(JSONObject().put("id", digest.take(10)).put("current", digest == tokenDigest(token)))
+        JSONObject().put("recoveryCode", decryptRecoveryCode(account.getString("recoveryCodeEnc")))
+            .put("twoFactorEnabled", account.optBoolean("twoFactorEnabled"))
+            .put("passwordEnabled", account.has("passwordHash")).put("sessions", active)
+    }
+    fun changeRecoveryCode(token: String): JSONObject = synchronized(lock) {
+        val username = sessions[tokenDigest(token)] ?: return@synchronized JSONObject().put("error", "unauthorized")
+        val accounts = state.getJSONObject("accounts")
+        val account = accounts.getJSONObject(accountKey(username))
+        val code = newRecoveryCode(accounts)
+        account.put("recoveryCodeEnc", encryptRecoveryCode(code)); save()
+        JSONObject().put("success", true).put("recoveryCode", code)
+    }
+    fun revokeAllSessions(token: String): JSONObject = synchronized(lock) {
+        val username = sessions[tokenDigest(token)] ?: return@synchronized JSONObject().put("error", "unauthorized")
+        val iterator = sessions.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (entry.value == username) { state.getJSONObject("sessions").remove(entry.key); iterator.remove() }
         }
         save()
-        JSONObject().put("success", true).put("passwordEnabled", next.isNotEmpty())
+        JSONObject().put("success", true)
     }
 
     fun profile(name: String): JSONObject = synchronized(lock) { JSONObject(player(name).toString()) }
