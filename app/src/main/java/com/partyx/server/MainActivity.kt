@@ -101,6 +101,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
             when(page) {
+                "مدیریت جوایز و لیدربورد" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("مدیریت جوایز و لیدربورد", color=Gold, fontSize=22.sp, fontWeight=FontWeight.Black)
+                        Text("کد جایزه بساز و جام‌های جدول را در صورت نیاز ریست کن.", color=Cream.copy(alpha=.75f), fontSize=12.sp, modifier=Modifier.padding(top=6.dp,bottom=12.dp))
+                        OutlinedTextField(value=rewardCode,onValueChange={rewardCode=it.uppercase().take(16)},label={Text("کد دلخواه (اختیاری)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(value=rewardCoins,onValueChange={rewardCoins=it.filter(Char::isDigit)},label={Text("مقدار سکه")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        Button(onClick={
+                            val amount=rewardCoins.toIntOrNull()
+                            if(!running || httpServer==null) adminMessage="ابتدا سرور را روشن کن."
+                            else if(amount==null || amount<1) adminMessage="مقدار سکه معتبر نیست."
+                            else {
+                                val result=httpServer!!.createReward(amount,rewardCode)
+                                adminMessage=if(result.has("error")) "این کد قبلاً وجود دارد." else "کد ${result.optString("code")} با پاداش ${result.optInt("coins")} سکه ساخته شد."
+                                if(!result.has("error")) rewardCode=""
+                            }
+                        },modifier=Modifier.fillMaxWidth().padding(top=10.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ساخت کد جایزه",fontWeight=FontWeight.Bold) }
+                        Button(onClick={
+                            if(!running || httpServer==null) adminMessage="ابتدا سرور را روشن کن."
+                            else { httpServer!!.resetLeaderboard(); adminMessage="لیدربورد و تمام جام‌های بازیکنان ریست شدند." }
+                        },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF9D3027),contentColor=Color.White)) { Text("ریست لیدربورد و تمام جام‌ها") }
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=12.dp))
+                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
                 "انتشار نسخه" -> {
                     Text("انتشار نسخه جدید بازی", color=Gold, fontSize=23.sp, fontWeight=FontWeight.Bold)
                     Text("فایل APK امضاشده PARTY X را انتخاب و اطلاعات نسخه را ثبت کن.", color=Cream.copy(alpha=.8f), fontSize=12.sp, modifier=Modifier.padding(top=6.dp,bottom=14.dp))
@@ -150,7 +174,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(top=10.dp), horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                            ServerTile("🎁","ساخت کد جایزه",Color(0xFF7C20C6)){page="کد جایزه"}
+                            ServerTile("🎁","جوایز و جام‌ها",Color(0xFF7C20C6)){page="مدیریت جوایز و لیدربورد"}
                             ServerTile("↻","بازیابی حساب",Color(0xFF0871C9)){page="بازیابی حساب"}
                             ServerTile("▤","گزارش‌ها",Color(0xFFE0A000)){page="گزارش‌ها"}
                             ServerTile("⛔","مدیریت کاربران",Color(0xFFB92720)){page="مدیریت کاربران"}
