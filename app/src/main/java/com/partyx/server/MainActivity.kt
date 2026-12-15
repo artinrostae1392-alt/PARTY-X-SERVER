@@ -36,7 +36,8 @@ import org.json.JSONObject
 private val Gold = Color(0xFFFFC400)
 private val Deep = Color(0xFF160D05)
 private val Panel = Color(0xFF2A190A)
-private val Cream = Color(0xFFFFF2D2)\nprivate val MutedColor = Color(0xFFBDA987)
+private val Cream = Color(0xFFFFF2D2)
+private val MutedColor = Color(0xFFBDA987)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
