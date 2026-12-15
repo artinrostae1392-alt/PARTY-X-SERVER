@@ -30,6 +30,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                     if(username==null) json(JSONObject().put("error","unauthorized"),Response.Status.UNAUTHORIZED)
                     else when(session.uri) {
                         "/api/auth/password" -> { val r=backend.setPassword(token,b.optString("currentPassword"),b.optString("newPassword")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/auth/logout" -> json(backend.logout(token))
                         "/api/profile" -> json(backend.profile(username))
                         "/api/leaderboard" -> json(backend.leaderboard())
                         "/api/shop" -> json(backend.shop())
