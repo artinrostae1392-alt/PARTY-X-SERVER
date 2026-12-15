@@ -104,8 +104,22 @@ class PartyXBackend(private val root: File) {
     }
 
     fun login(usernameInput: String, recoveryCodeInput: String, password: String): JSONObject = synchronized(lock) {
-        val account = state.getJSONObject("accounts").optJSONObject(accountKey(usernameInput))
+        val accounts = state.getJSONObject("accounts")
+        val account = accounts.optJSONObject(accountKey(usernameInput))
             ?: return@synchronized JSONObject().put("error", "account_not_found")
+        if (!account.has("recoveryCodeEnc")) {
+            if (account.has("passwordHash")) {
+                if (password.isEmpty()) return@synchronized JSONObject().put("error", "password_required")
+                val legacySalt = Base64.getDecoder().decode(account.getString("salt"))
+                val legacyHash = Base64.getDecoder().decode(account.getString("passwordHash"))
+                if (!MessageDigest.isEqual(legacyHash, Base64.getDecoder().decode(passwordHash(password, legacySalt))))
+                    return@synchronized JSONObject().put("error", "wrong_password")
+            }
+            val migratedCode = newRecoveryCode(accounts)
+            account.put("recoveryCodeEnc", encryptRecoveryCode(migratedCode)).put("twoFactorEnabled", false)
+            save()
+            return@synchronized issueSession(account.getString("username"), account.optString("displayName"), player(account.getString("username"))).put("recoveryCode", migratedCode)
+        }
         val storedCode = try { decryptRecoveryCode(account.getString("recoveryCodeEnc")) } catch (_: Exception) { "" }
         val normalized = recoveryCodeInput.trim().uppercase().replace("-", "").chunked(5).joinToString("-")
         if (storedCode.isBlank() || !MessageDigest.isEqual(storedCode.toByteArray(Charsets.UTF_8), normalized.toByteArray(Charsets.UTF_8)))
