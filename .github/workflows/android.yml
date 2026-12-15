@@ -4,7 +4,7 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -56,9 +56,12 @@ jobs:
             cp app/build/outputs/apk/debug/*.apk dist/
           fi
           cd dist && zip -j "party-x-server-apk.zip" ./*.apk
-      - uses: actions/upload-artifact@v4
+      - name: Publish ZIP as GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: party-x-server-apk
-          path: dist/party-x-server-apk.zip
-          if-no-files-found: error
-          retention-days: 1
+          tag_name: party-x-server-build-${{ github.run_number }}
+          name: PARTY X Server build ${{ github.run_number }}
+          files: dist/party-x-server-apk.zip
+          draft: false
+          prerelease: true
+          fail_on_unmatched_files: true
