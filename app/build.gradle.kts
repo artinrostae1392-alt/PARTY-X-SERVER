@@ -3,6 +3,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+val signingStore = System.getenv("PARTY_X_KEYSTORE_FILE")?.let { file(it) }
+val signingReady = signingStore?.exists() == true &&
+    System.getenv("PARTY_X_KEYSTORE_PASSWORD") != null &&
+    System.getenv("PARTY_X_KEY_ALIAS") != null &&
+    System.getenv("PARTY_X_KEY_PASSWORD") != null
+
 android {
     namespace = "com.partyx.server"
     compileSdk = 35
@@ -12,6 +18,22 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+    }
+    signingConfigs {
+        if (signingReady) {
+            create("release") {
+                storeFile = signingStore
+                storePassword = System.getenv("PARTY_X_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PARTY_X_KEY_ALIAS")
+                keyPassword = System.getenv("PARTY_X_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (signingReady) signingConfig = signingConfigs.getByName("release")
+        }
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -25,4 +47,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("org.nanohttpd:nanohttpd:2.3.1")
+
 }
