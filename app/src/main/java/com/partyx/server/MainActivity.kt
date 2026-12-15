@@ -1,6 +1,12 @@
 package com.partyx.server
 
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.net.wifi.WifiManager
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import java.net.NetworkInterface
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -50,6 +56,15 @@ class MainActivity : ComponentActivity() {
 
 @Composable fun ServerApp() {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val lanAddress = remember {
+        try {
+            NetworkInterface.getNetworkInterfaces().toList()
+                .flatMap { it.inetAddresses.toList() }
+                .firstOrNull { !it.isLoopbackAddress && it is java.net.Inet4Address }
+                ?.hostAddress ?: "IP در دسترس نیست"
+        } catch (_: Exception) { "IP در دسترس نیست" }
+    }
     var running by remember { mutableStateOf(false) }
     var page by remember { mutableStateOf("خانه") }
     var selectedApk by remember { mutableStateOf<Uri?>(null) }
@@ -180,6 +195,46 @@ class MainActivity : ComponentActivity() {
                                         Text("PARTY X • SERVER CONTROL",color=Gold,fontSize=9.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp))
                                     }
                                     Switch(checked=running,onCheckedChange={running=it},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF27845F),uncheckedTrackColor=Color(0xFF594638)))
+                                }
+                            }
+                        }
+                        Surface(
+                            color=Color(0xFF171D20),
+                            shape=RoundedCornerShape(20.dp),
+                            modifier=Modifier.fillMaxWidth().padding(top=12.dp),
+                            border=BorderStroke(1.dp,Color(0xFF4CCB91).copy(alpha=.55f)),
+                            shadowElevation=9.dp
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Link, null, tint=Color(0xFF63DDA4), modifier=Modifier.size(22.dp))
+                                    Text("اتصال بازی به سرور", color=Color.White, fontWeight=FontWeight.Black, fontSize=15.sp, modifier=Modifier.padding(start=8.dp))
+                                    Spacer(Modifier.weight(1f))
+                                    Text(if(running) "فعال" else "خاموش", color=if(running) Color(0xFF63DDA4) else Color(0xFFFF9A83), fontSize=11.sp, fontWeight=FontWeight.Bold)
+                                }
+                                Text("روی همین گوشی", color=MutedColor, fontSize=10.sp, modifier=Modifier.padding(top=10.dp))
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Text("http://127.0.0.1:8787", color=Cream, fontSize=12.sp, modifier=Modifier.weight(1f))
+                                    IconButton(onClick={ clipboard.setText(AnnotatedString("http://127.0.0.1:8787")) }) { Icon(Icons.Default.ContentCopy,null,tint=Gold) }
+                                }
+                                Divider(color=Color.White.copy(alpha=.10f), modifier=Modifier.padding(vertical=4.dp))
+                                Text("برای گوشی‌های دیگر در همین Wi-Fi", color=MutedColor, fontSize=10.sp)
+                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    Text("http://$lanAddress:8787", color=Cream, fontSize=12.sp, modifier=Modifier.weight(1f))
+                                    IconButton(onClick={ clipboard.setText(AnnotatedString("http://$lanAddress:8787")) }) { Icon(Icons.Default.ContentCopy,null,tint=Gold) }
+                                    IconButton(onClick={
+                                        val send=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,"آدرس سرور PARTY X: http://$lanAddress:8787") }
+                                        context.startActivity(Intent.createChooser(send,"اشتراک آدرس سرور"))
+                                    }) { Icon(Icons.Default.Share,null,tint=Gold) }
+                                }
+                                Text("برای اتصال گوشی‌های دیگر، هر دو دستگاه باید به یک شبکه Wi-Fi وصل باشند و سرور روشن بماند.", color=MutedColor, fontSize=10.sp)
+                                Button(onClick={
+                                    val launch=context.packageManager.getLaunchIntentForPackage("com.partyx.app")
+                                    if(launch!=null) context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    else adminMessage="ابتدا بازی PARTY X را روی همین گوشی نصب کن."
+                                }, modifier=Modifier.fillMaxWidth().padding(top=9.dp), colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) {
+                                    Icon(Icons.Default.SportsEsports,null,modifier=Modifier.size(18.dp))
+                                    Text("  باز کردن بازی PARTY X",fontWeight=FontWeight.Bold)
                                 }
                             }
                         }
