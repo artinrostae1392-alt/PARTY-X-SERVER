@@ -56,6 +56,9 @@ class MainActivity : ComponentActivity() {
     var versionCode by remember { mutableStateOf("2") }
     var notes by remember { mutableStateOf("بهبود عملکرد و رفع مشکلات") }
     var publishMessage by remember { mutableStateOf("") }
+    var rewardCode by remember { mutableStateOf("") }
+    var rewardCoins by remember { mutableStateOf("100") }
+    var adminMessage by remember { mutableStateOf("") }
     var httpServer by remember { mutableStateOf<UpdateHttpServer?>(null) }
 
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
