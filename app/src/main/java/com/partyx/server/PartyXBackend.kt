@@ -27,6 +27,10 @@ class PartyXBackend(private val root: File) {
         if (!state.has("rooms")) state.put("rooms", JSONObject())
         if (!state.has("codes")) state.put("codes", JSONObject())
         if (!state.has("accounts")) state.put("accounts", JSONObject())
+        if (!state.has("sessions")) state.put("sessions", JSONObject())
+        val savedSessions = state.getJSONObject("sessions")
+        val sessionKeys = savedSessions.keys()
+        while (sessionKeys.hasNext()) { val key = sessionKeys.next(); sessions[key] = savedSessions.optString(key) }
         save()
     }
 
@@ -44,6 +48,7 @@ class PartyXBackend(private val root: File) {
         return try { Base64.getEncoder().encodeToString(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded) } finally { spec.clearPassword() }
     }
     private fun salt(): ByteArray = ByteArray(16).also { random.nextBytes(it) }
+    private fun tokenDigest(token: String): String = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(token.toByteArray(Charsets.UTF_8)))
 
     fun register(displayNameInput: String, usernameInput: String, password: String): JSONObject = synchronized(lock) {
         val display = displayNameInput.trim().take(30)
@@ -80,12 +85,22 @@ class PartyXBackend(private val root: File) {
 
     private fun issueSession(username: String, displayName: String, p: JSONObject): JSONObject {
         val token = ByteArray(32).also { random.nextBytes(it) }.let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) }
-        sessions[token] = username
+        val digest = tokenDigest(token)
+        sessions[digest] = username
+        state.getJSONObject("sessions").put(digest, username)
+        save()
         return JSONObject().put("success", true).put("token", token).put("username", username)
             .put("displayName", displayName).put("profile", JSONObject(p.toString()))
     }
 
-    fun usernameForToken(token: String): String? = synchronized(lock) { sessions[token] }
+    fun usernameForToken(token: String): String? = synchronized(lock) { sessions[tokenDigest(token)] }
+    fun logout(token: String): JSONObject = synchronized(lock) {
+        val digest = tokenDigest(token)
+        sessions.remove(digest)
+        state.getJSONObject("sessions").remove(digest)
+        save()
+        JSONObject().put("success", true)
+    }
     fun setPassword(token: String, current: String, next: String): JSONObject = synchronized(lock) {
         val username = sessions[token] ?: return@synchronized JSONObject().put("error", "unauthorized")
         if (next.isNotEmpty() && next.length < 8) return@synchronized JSONObject().put("error", "password_too_short")
