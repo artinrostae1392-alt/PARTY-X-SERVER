@@ -23,9 +23,41 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Build debug APK
+      - name: Prepare persistent signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.PARTY_X_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PARTY_X_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PARTY_X_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PARTY_X_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/party-x-release.jks"
+            echo "PARTY_X_KEYSTORE_FILE=$RUNNER_TEMP/party-x-release.jks" >> "$GITHUB_ENV"
+            echo "PARTY_X_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "PARTY_X_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "PARTY_X_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "SIGNING_READY=true" >> "$GITHUB_ENV"
+          else
+            echo "SIGNING_READY=false" >> "$GITHUB_ENV"
+            echo "::warning::Signing secrets are not configured. Only a debug APK will be built; it cannot update a previously installed release build."
+          fi
+      - name: Build signed release APK
+        if: env.SIGNING_READY == 'true'
+        run: gradle assembleRelease
+      - name: Build debug APK (first setup only)
+        if: env.SIGNING_READY != 'true'
         run: gradle assembleDebug
+      - name: Package APK
+        run: |
+          mkdir -p dist
+          if [ "$SIGNING_READY" = "true" ]; then
+            cp app/build/outputs/apk/release/*.apk dist/
+          else
+            cp app/build/outputs/apk/debug/*.apk dist/
+          fi
+          cd dist && zip -j "party-x-server-apk.zip" ./*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: party-x-server-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: party-x-server-apk
+          path: dist/party-x-server-apk.zip
+          if-no-files-found: error
