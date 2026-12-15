@@ -10,6 +10,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.KeyboardOptions
@@ -135,7 +137,7 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                 }
                 else -> {
-                    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Surface(color=Panel, shape=RoundedCornerShape(20.dp), modifier=Modifier.fillMaxWidth(), border=BorderStroke(1.dp,Gold)) {
                             Row(Modifier.padding(horizontal=14.dp, vertical=17.dp), verticalAlignment=Alignment.CenterVertically) {
                                 Text("🗄️", fontSize=43.sp)
