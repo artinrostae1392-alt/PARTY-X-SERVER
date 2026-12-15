@@ -19,6 +19,9 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
             val b=if(session.method==Method.POST) body(session) else JSONObject()
             when(session.uri) {
                 "/health" -> newFixedLengthResponse(Response.Status.OK,"text/plain; charset=utf-8","PARTY X game API online")
+                "/update/latest.json" -> { val f=File(updateDirectory,"latest.json"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"application/json","{\"error\":\"no_release\"}") else newFixedLengthResponse(Response.Status.OK,"application/json; charset=utf-8",f.readText(Charsets.UTF_8)) }
+                "/update/latest.apk" -> { val f=File(updateDirectory,"latest.apk"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","No APK published") else newChunkedResponse(Response.Status.OK,"application/vnd.android.package-archive",f.inputStream()) }
+                "/api/admin/key" -> if(session.remoteIpAddress!="127.0.0.1" && session.remoteIpAddress!="0:0:0:0:0:0:0:1") json(JSONObject().put("error","local_only"),Response.Status.FORBIDDEN) else json(JSONObject().put("adminKey",backend.adminKeyFile.readText().trim()))
                 "/api/auth/register" -> { val r=backend.register(b.optString("displayName"),b.optString("username"),b.optString("password")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                 "/api/auth/login" -> { val r=backend.login(b.optString("username"),b.optString("password")); json(r,if(r.has("error")) Response.Status.UNAUTHORIZED else Response.Status.OK) }
                 else -> {
