@@ -35,7 +35,7 @@ jobs:
             echo "PARTY_X_KEYSTORE_FILE=$RUNNER_TEMP/party-x-release.jks" >> "$GITHUB_ENV"
             echo "PARTY_X_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "PARTY_X_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "PARTY_X_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "PARTY_X_KEY_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "SIGNING_READY=true" >> "$GITHUB_ENV"
           else
             echo "SIGNING_READY=false" >> "$GITHUB_ENV"
@@ -61,3 +61,4 @@ jobs:
           name: party-x-server-apk
           path: dist/party-x-server-apk.zip
           if-no-files-found: error
+          retention-days: 1
