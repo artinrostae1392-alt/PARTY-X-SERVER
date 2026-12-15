@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -76,5 +77,5 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun ServerTile(icon:String,title:String,color:Color,onClick:()->Unit) { Surface(color=color,shape=RoundedCornerShape(16.dp),modifier=Modifier.weight(1f).height(88.dp).clickable(onClick=onClick),border=androidx.compose.foundation.BorderStroke(1.dp,Gold.copy(alpha=.55f))) { Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) { Text(icon,fontSize=24.sp); Text(title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp) } } }
-@Composable private fun StatCard(title:String,value:String) { Surface(color=Panel,shape=RoundedCornerShape(14.dp),modifier=Modifier.weight(1f),border=androidx.compose.foundation.BorderStroke(1.dp,Gold.copy(alpha=.3f))) { Column(Modifier.padding(10.dp),horizontalAlignment=Alignment.CenterHorizontally) { Text(value,color=Gold,fontSize=22.sp,fontWeight=FontWeight.Bold); Text(title,color=Cream,fontSize=10.sp) } } }
+@Composable private fun RowScope.ServerTile(icon:String,title:String,color:Color,onClick:()->Unit) { Surface(color=color,shape=RoundedCornerShape(16.dp),modifier=Modifier.weight(1f).height(88.dp).clickable(onClick=onClick),border=androidx.compose.foundation.BorderStroke(1.dp,Gold.copy(alpha=.55f))) { Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) { Text(icon,fontSize=24.sp); Text(title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp) } } }
+@Composable private fun RowScope.StatCard(title:String,value:String) { Surface(color=Panel,shape=RoundedCornerShape(14.dp),modifier=Modifier.weight(1f),border=androidx.compose.foundation.BorderStroke(1.dp,Gold.copy(alpha=.3f))) { Column(Modifier.padding(10.dp),horizontalAlignment=Alignment.CenterHorizontally) { Text(value,color=Gold,fontSize=22.sp,fontWeight=FontWeight.Bold); Text(title,color=Cream,fontSize=10.sp) } } }
