@@ -23,13 +23,17 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                 "/update/latest.apk" -> { val f=File(updateDirectory,"latest.apk"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","No APK published") else newChunkedResponse(Response.Status.OK,"application/vnd.android.package-archive",f.inputStream()) }
                 "/api/admin/key" -> if(session.remoteIpAddress!="127.0.0.1" && session.remoteIpAddress!="0:0:0:0:0:0:0:1") json(JSONObject().put("error","local_only"),Response.Status.FORBIDDEN) else json(JSONObject().put("adminKey",backend.adminKeyFile.readText().trim()))
                 "/api/auth/register" -> { val r=backend.register(b.optString("displayName"),b.optString("username"),b.optString("password")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
-                "/api/auth/login" -> { val r=backend.login(b.optString("username"),b.optString("password")); json(r,if(r.has("error")) Response.Status.UNAUTHORIZED else Response.Status.OK) }
+                "/api/auth/login" -> { val r=backend.login(b.optString("username"),b.optString("recoveryCode"),b.optString("password")); json(r,if(r.has("error")) Response.Status.UNAUTHORIZED else Response.Status.OK) }
                 else -> {
                     val token=(session.headers["authorization"]?: "").removePrefix("Bearer ").trim()
                     val username=backend.usernameForToken(token)
                     if(username==null) json(JSONObject().put("error","unauthorized"),Response.Status.UNAUTHORIZED)
                     else when(session.uri) {
                         "/api/auth/password" -> { val r=backend.setPassword(token,b.optString("currentPassword"),b.optString("newPassword")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/auth/security" -> json(backend.security(token))
+                        "/api/auth/recovery/change" -> json(backend.changeRecoveryCode(token))
+                        "/api/auth/sessions/revoke-all" -> json(backend.revokeAllSessions(token))
+                        "/api/auth/two-factor" -> { val r=backend.setTwoFactor(token,b.optBoolean("enabled")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/auth/logout" -> json(backend.logout(token))
                         "/api/profile" -> json(backend.profile(username))
                         "/api/leaderboard" -> json(backend.leaderboard())
