@@ -181,7 +181,13 @@ class PartyXBackend(private val root: File) {
     }
     fun security(token: String): JSONObject = synchronized(lock) {
         val username = sessions[tokenDigest(token)] ?: return@synchronized JSONObject().put("error", "unauthorized")
-        val account = state.getJSONObject("accounts").getJSONObject(accountKey(username))
+        val accounts = state.getJSONObject("accounts")
+        val account = accounts.getJSONObject(accountKey(username))
+        if (!account.has("recoveryCodeEnc")) {
+            val migratedCode = newRecoveryCode(accounts)
+            account.put("recoveryCodeEnc", encryptRecoveryCode(migratedCode)).put("twoFactorEnabled", false)
+            save()
+        }
         val active = JSONArray()
         for ((digest, owner) in sessions) if (owner == username) active.put(JSONObject().put("id", digest.take(10)).put("current", digest == tokenDigest(token)))
         JSONObject().put("recoveryCode", decryptRecoveryCode(account.getString("recoveryCodeEnc")))
