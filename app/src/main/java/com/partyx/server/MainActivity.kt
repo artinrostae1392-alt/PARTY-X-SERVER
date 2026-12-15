@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,13 +95,13 @@ class MainActivity : ComponentActivity() {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3B2107), Deep, Color(0xFF090603)))).padding(16.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically, modifier=Modifier.fillMaxWidth().padding(top=10.dp,bottom=18.dp)) {
-                Surface(color=Color(0xFF3B270A), shape=RoundedCornerShape(15.dp), border=BorderStroke(1.dp,Gold)) { Text("♛", Modifier.padding(12.dp), color=Gold, fontSize=32.sp) }
+                Surface(color=Color(0xFF29232B), shape=RoundedCornerShape(16.dp), border=BorderStroke(1.dp,Gold.copy(alpha=.65f)), shadowElevation=9.dp) { Icon(Icons.Default.Dns, null, tint=Gold, modifier=Modifier.padding(12.dp).size(31.dp)) }
                 Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
                     Text("PARTY X SERVER", color=Color.White, fontSize=21.sp, fontWeight=FontWeight.Black)
                     Text("مدیریت سرور بازی", color=Cream, fontSize=12.sp)
                 }
                 Column(horizontalAlignment=Alignment.End) {
-                    Text(if(running) "● آنلاین" else "● آفلاین", color=if(running) Color(0xFF36E85B) else Color(0xFFFF795E), fontSize=13.sp, fontWeight=FontWeight.Bold)
+                    Row(verticalAlignment=Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(if(running) Color(0xFF43D18B) else Color(0xFFFF795E), RoundedCornerShape(50))); Text(if(running) " آنلاین" else " آفلاین", color=if(running) Color(0xFF69DDA4) else Color(0xFFFF9A83), fontSize=13.sp, fontWeight=FontWeight.Bold) }
                     Text("v1.0.0", color=Cream, fontSize=11.sp)
                 }
             }
@@ -166,57 +168,44 @@ class MainActivity : ComponentActivity() {
                 }
                 else -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        Surface(color=Panel, shape=RoundedCornerShape(20.dp), modifier=Modifier.fillMaxWidth(), border=BorderStroke(1.dp,Gold)) {
-                            Row(Modifier.padding(horizontal=14.dp, vertical=17.dp), verticalAlignment=Alignment.CenterVertically) {
-                                Text("🗄️", fontSize=43.sp)
-                                Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
-                                    Text(if(running) "سرور روشن است" else "سرور خاموش است", color=if(running) Color(0xFF39E85D) else Cream, fontSize=19.sp, fontWeight=FontWeight.Black)
-                                    Text(if(running) "سرویس محلی روی پورت 8787 فعال است" else "برای فعال‌سازی سرویس دکمه را روشن کن", color=Cream, fontSize=11.sp)
+                        Surface(color=Color(0xFF211B24), shape=RoundedCornerShape(24.dp), modifier=Modifier.fillMaxWidth(), border=BorderStroke(1.dp,Gold.copy(alpha=.72f)), shadowElevation=13.dp) {
+                            Box(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF47301D),Color(0xFF211B24),Color(0xFF1A2028))))) {
+                                Row(Modifier.padding(horizontal=16.dp, vertical=19.dp), verticalAlignment=Alignment.CenterVertically) {
+                                    Surface(color=if(running) Color(0xFF1C493B) else Color(0xFF49302B),shape=RoundedCornerShape(17.dp)) {
+                                        Icon(if(running) Icons.Default.Wifi else Icons.Default.WifiOff,null,tint=if(running) Color(0xFF69DDA4) else Color(0xFFFF9A83),modifier=Modifier.padding(13.dp).size(32.dp))
+                                    }
+                                    Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
+                                        Text(if(running) "سرور فعال است" else "سرور آمادهٔ راه‌اندازی", color=Color.White, fontSize=19.sp, fontWeight=FontWeight.Black)
+                                        Text(if(running) "سرویس محلی روی درگاه 8787 در حال اجراست" else "با روشن‌کردن کلید، سرویس محلی شروع می‌شود", color=Cream.copy(alpha=.78f), fontSize=11.sp, modifier=Modifier.padding(top=4.dp))
+                                        Text("PARTY X • SERVER CONTROL",color=Gold,fontSize=9.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp))
+                                    }
+                                    Switch(checked=running,onCheckedChange={running=it},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF27845F),uncheckedTrackColor=Color(0xFF594638)))
                                 }
-                                Switch(checked=running,onCheckedChange={running=it},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF19C653),uncheckedTrackColor=Color(0xFF594638)))
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(top=10.dp), horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                            ServerTile("🎁","جوایز و جام‌ها",Color(0xFF7C20C6)){page="مدیریت جوایز و لیدربورد"}
-                            ServerTile("↻","بازیابی حساب",Color(0xFF0871C9)){page="بازیابی حساب"}
-                            ServerTile("▤","گزارش‌ها",Color(0xFFE0A000)){page="گزارش‌ها"}
-                            ServerTile("⛔","مدیریت کاربران",Color(0xFFB92720)){page="مدیریت کاربران"}
+                            ServerTile(Icons.Default.CardGiftcard,"جوایز و جام‌ها",Color(0xFF49365E)){page="مدیریت جوایز و لیدربورد"}
+                            ServerTile(Icons.Default.Security,"بازیابی حساب",Color(0xFF294B69)){page="بازیابی حساب"}
+                            ServerTile(Icons.Default.Assessment,"گزارش‌ها",Color(0xFF68502B)){page="گزارش‌ها"}
+                            ServerTile(Icons.Default.Group,"مدیریت کاربران",Color(0xFF633633)){page="مدیریت کاربران"}
                         }
-                        Row(Modifier.fillMaxWidth().padding(top=10.dp), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Surface(color=Panel,shape=RoundedCornerShape(16.dp),modifier=Modifier.weight(1f),border=BorderStroke(1.dp,Gold.copy(alpha=.55f))) {
-                                Column(Modifier.padding(10.dp)) {
-                                    Text("کاربران آنلاین  🟢",color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp)
-                                    listOf("Armin_Pro","Raha","Mahan","Nika").forEachIndexed { index,name ->
-                                        Row(Modifier.fillMaxWidth().padding(vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
-                                            Text(if(index%2==0) "👦🏻" else "👩🏻",fontSize=19.sp); Text(name,color=Color.White,fontSize=11.sp,modifier=Modifier.padding(start=5.dp))
-                                        }
-                                    }
-                                }
-                            }
-                            Surface(color=Panel,shape=RoundedCornerShape(16.dp),modifier=Modifier.weight(1f),border=BorderStroke(1.dp,Gold.copy(alpha=.55f))) {
-                                Column(Modifier.padding(10.dp)) {
-                                    Text("گزارش‌های اخیر  ⚑",color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp)
-                                    listOf("پیام مشکوک","رفتار نامناسب","گزارش کلن").forEach { item ->
-                                        Text("🔴  $item  ›",color=Cream,fontSize=10.sp,modifier=Modifier.padding(top=12.dp))
-                                    }
-                                    TextButton(onClick={page="گزارش‌ها"},modifier=Modifier.fillMaxWidth()) { Text("مشاهده همه",color=Gold,fontSize=11.sp) }
-                                }
-                            }
+                        Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Router,"درگاه سرویس","8787","سرویس محلی PARTY X") 
+                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Storage,"وضعیت داده‌ها",if(running) "در دسترس" else "متوقف","فایل‌های بازی و حساب‌ها")
                         }
                         Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             Surface(color=Panel,shape=RoundedCornerShape(15.dp),modifier=Modifier.weight(1f),border=BorderStroke(1.dp,Gold.copy(alpha=.55f))) {
                                 Column(Modifier.padding(11.dp)) {
-                                    Text("تنظیمات سرور  ⚙",color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                                    Row(verticalAlignment=Alignment.CenterVertically) { Icon(Icons.Default.Settings,null,tint=Gold,modifier=Modifier.size(17.dp)); Text(" تنظیمات سرور",color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp) }
                                     TextButton(onClick={page="مدیریت امکانات"}) { Text("مدیریت امکانات  ›",color=MutedColor,fontSize=10.sp) }
                                     TextButton(onClick={page="انتشار نسخه"}) { Text("انتشار نسخه جدید  ›",color=Gold,fontSize=10.sp) }
                                 }
                             }
                             Surface(color=Panel,shape=RoundedCornerShape(15.dp),modifier=Modifier.weight(1f),border=BorderStroke(1.dp,Gold.copy(alpha=.55f))) {
                                 Column(Modifier.padding(11.dp)) {
-                                    Text("آمار سرور  📊",color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp)
-                                    Text("۱.۲K   کاربران کل",color=Color.White,fontSize=12.sp,modifier=Modifier.padding(top=12.dp))
-                                    Text("۸.۵K   بازی‌های کل",color=Color.White,fontSize=12.sp,modifier=Modifier.padding(top=9.dp))
-                                    Text("۲۴۲    کلن‌های کل",color=Color.White,fontSize=12.sp,modifier=Modifier.padding(top=9.dp))
+                                    Row(verticalAlignment=Alignment.CenterVertically) { Icon(Icons.Default.Insights,null,tint=Gold,modifier=Modifier.size(17.dp)); Text(" آمار سرور",color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp) }
+                                    Text("آمار واقعی پس از اتصال داشبورد آماری نمایش داده می‌شود.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=10.dp))
+                                    Text("در حال حاضر این نسخه آمار زندهٔ کاربران را دریافت نمی‌کند.",color=MutedColor.copy(alpha=.7f),fontSize=9.sp,modifier=Modifier.padding(top=5.dp))
                                 }
                             }
                         }
@@ -228,8 +217,20 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun RowScope.ServerTile(icon:String,title:String,color:Color,onClick:()->Unit) {
-    Surface(color=color,shape=RoundedCornerShape(16.dp),modifier=Modifier.weight(1f).height(88.dp).clickable(onClick=onClick),border=BorderStroke(1.dp,Gold.copy(alpha=.55f))) {
-        Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) { Text(icon,fontSize=24.sp); Text(title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp) }
+@Composable private fun RowScope.ServerTile(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,color:Color,onClick:()->Unit) {
+    Surface(color=Color(0xFF211B24),shape=RoundedCornerShape(18.dp),modifier=Modifier.weight(1f).height(91.dp).clickable(onClick=onClick),border=BorderStroke(1.dp,color.copy(alpha=.75f)),shadowElevation=8.dp) {
+        Column(Modifier.fillMaxSize().padding(4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+            Surface(color=color.copy(alpha=.28f),shape=RoundedCornerShape(12.dp)) { Icon(icon,null,tint=Color.White,modifier=Modifier.padding(8.dp).size(23.dp)) }
+            Text(title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=10.sp,modifier=Modifier.padding(top=5.dp),maxLines=1)
+        }
+    }
+}
+@Composable private fun DashboardInfoCard(modifier:Modifier,icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,value:String,subtitle:String) {
+    Surface(color=Color(0xFF211B24),shape=RoundedCornerShape(18.dp),modifier=modifier,border=BorderStroke(1.dp,Gold.copy(alpha=.35f)),shadowElevation=6.dp) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) { Icon(icon,null,tint=Gold,modifier=Modifier.size(18.dp)); Text("  $title",color=Cream,fontWeight=FontWeight.Bold,fontSize=11.sp) }
+            Text(value,color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Black,modifier=Modifier.padding(top=9.dp))
+            Text(subtitle,color=MutedColor,fontSize=9.sp,modifier=Modifier.padding(top=3.dp))
+        }
     }
 }
