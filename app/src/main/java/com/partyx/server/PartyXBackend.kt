@@ -262,9 +262,62 @@ class PartyXBackend(private val root: File) {
 
     fun heartbeat(usernameInput: String): JSONObject = synchronized(lock) {
         val username = cleanName(usernameInput)
-        state.getJSONObject("presence").put(username, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val presence = state.getJSONObject("presence")
+        val previous = presence.optLong(username, 0L)
+        presence.put(username, now)
+        // Avoid rewriting the entire JSON database on every client heartbeat.
+        if (previous == 0L || now - previous >= 30_000L) save()
+        JSONObject().put("success", true).put("serverTime", now)
+    }
+
+    fun adminPlayers(): JSONObject = synchronized(lock) {
+        val accounts = state.getJSONObject("accounts")
+        val players = state.getJSONObject("players")
+        val presence = state.getJSONObject("presence")
+        val now = System.currentTimeMillis()
+        val result = JSONArray()
+        val keys = accounts.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val account = accounts.optJSONObject(key) ?: continue
+            val username = account.optString("username", key)
+            val stats = players.optJSONObject(username) ?: players.optJSONObject(key) ?: JSONObject()
+            val seenAt = presence.optLong(username, 0L)
+            result.put(JSONObject()
+                .put("username", username)
+                .put("displayName", account.optString("displayName", username))
+                .put("coins", stats.optInt("coins", 0))
+                .put("wins", stats.optInt("wins", 0))
+                .put("losses", stats.optInt("losses", 0))
+                .put("trophies", stats.optInt("trophies", 0))
+                .put("level", stats.optInt("level", 1))
+                .put("online", seenAt > 0L && now - seenAt <= 90_000L)
+                .put("recoveryCodeConfigured", account.optString("recoveryCodeEnc").isNotBlank())
+                .put("twoFactorEnabled", account.optBoolean("twoFactorEnabled", false)))
+        }
+        JSONObject().put("players", result).put("total", result.length())
+    }
+
+    fun adminRegenerateRecoveryCode(key: String, usernameInput: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val username = usernameInput.trim().removePrefix("@")
+        val accounts = state.getJSONObject("accounts")
+        val account = accounts.optJSONObject(accountKey(username))
+            ?: return@synchronized JSONObject().put("error", "user_not_found")
+        val code = newRecoveryCode(accounts)
+        account.put("recoveryCodeEnc", encryptRecoveryCode(code))
+        val sessionIterator = sessions.entries.iterator()
+        while (sessionIterator.hasNext()) {
+            val entry = sessionIterator.next()
+            if (entry.value.equals(account.optString("username"), true)) {
+                state.getJSONObject("sessions").remove(entry.key)
+                sessionIterator.remove()
+            }
+        }
         save()
-        JSONObject().put("success", true).put("serverTime", System.currentTimeMillis())
+        JSONObject().put("success", true).put("username", account.optString("username"))
+            .put("recoveryCode", code).put("sessionsRevoked", true)
     }
 
     fun dashboardStats(): JSONObject = synchronized(lock) {
@@ -368,7 +421,7 @@ class PartyXBackend(private val root: File) {
         if (!state.getJSONObject("accounts").has(accountKey(username))) return@synchronized JSONObject().put("error", "user_not_found")
         if (amountInput !in 1..1000000) return@synchronized JSONObject().put("error", "invalid_amount")
         val p = player(username)
-        p.put("coins", (p.optInt("coins") + amountInput).coerceAtMost(2000000000))
+        p.put("coins", (p.optLong("coins") + amountInput.toLong()).coerceAtMost(2000000000L).toInt())
         save()
         JSONObject().put("success", true).put("username", username).put("coins", p.optInt("coins"))
     }
