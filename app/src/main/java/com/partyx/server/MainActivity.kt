@@ -561,9 +561,10 @@ class MainActivity : ComponentActivity() {
                                     "user_not_found" -> "این نام کاربری در سرور وجود ندارد."
                                     "already_owned" -> "این بازیکن این آیتم را قبلاً دارد."
                                     "shop_item_not_found" -> "آیتم انتخاب‌شده پیدا نشد."
-                                    "invalid_amount" -> "مقدار سکه معتبر نیست."
+                                    "invalid_amount" -> "مقدار واردشده معتبر نیست."
                                     else -> if(result.optBoolean("success")) {
                                         if(giftMode=="coins") "${amount} سکه به @${result.optString("username")} داده شد. موجودی جدید: ${result.optInt("coins")}"
+                                        else if(giftMode=="gems") "${amount} جم به @${result.optString("username")} داده شد. موجودی جدید: ${result.optInt("gems")}"
                                         else "آیتم ${result.optJSONObject("item")?.optString("name")} به @${result.optString("username")} داده شد."
                                     } else "ارسال هدیه انجام نشد."
                                 }
