@@ -74,6 +74,7 @@ class MainActivity : ComponentActivity() {
     var versionCode by remember { mutableStateOf("67") }
     var notes by remember { mutableStateOf("بهبود عملکرد و رفع مشکلات") }
     var publishMessage by remember { mutableStateOf("") }
+    var forceUpdate by remember { mutableStateOf(false) }
     var rewardCode by remember { mutableStateOf("") }
     var rewardCoins by remember { mutableStateOf("100") }
     var rewardMaxPeople by remember { mutableStateOf("0") }
@@ -85,6 +86,10 @@ class MainActivity : ComponentActivity() {
     var allClans by remember { mutableStateOf(listOf<JSONObject>()) }
 
     LaunchedEffect(page, running, httpServer) {
+        if(page=="انتشار نسخه") {
+            val manifestFile=File(context.filesDir,"updates/latest.json")
+            if(manifestFile.isFile) try { forceUpdate=JSONObject(manifestFile.readText()).optBoolean("forceUpdate",false) } catch (_:Exception) { forceUpdate=false }
+        }
         if(page=="کدهای جایزه" && running) {
             rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
         }
@@ -236,6 +241,26 @@ class MainActivity : ComponentActivity() {
                     OutlinedTextField(versionName,{versionName=it},label={Text("شماره نسخه، مثلاً 1.0.1")},singleLine=true,modifier=Modifier.fillMaxWidth())
                     OutlinedTextField(versionCode,{versionCode=it.filter(Char::isDigit)},label={Text("کد نسخه (باید از قبلی بیشتر باشد)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
                     OutlinedTextField(notes,{notes=it},label={Text("توضیحات تغییرات")},modifier=Modifier.fillMaxWidth().padding(top=8.dp),minLines=2)
+                    Surface(color=Panel,shape=RoundedCornerShape(16.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.35f)),modifier=Modifier.fillMaxWidth().padding(top=10.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal=13.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("اجباری بودن این آپدیت",color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                                Text(if(forceUpdate) "بازیکن باید آپدیت کند تا وارد بازی شود." else "بازیکن می‌تواند فعلاً با نسخه فعلی ادامه دهد.",color=MutedColor,fontSize=10.sp)
+                            }
+                            Switch(checked=forceUpdate,onCheckedChange={forceUpdate=it},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF27845F)))
+                        }
+                    }
+                    OutlinedButton(onClick={
+                        try {
+                            val manifestFile=File(context.filesDir,"updates/latest.json")
+                            if(!manifestFile.isFile) publishMessage="هنوز نسخه‌ای برای تغییر سیاست آپدیت منتشر نشده است."
+                            else {
+                                val current=JSONObject(manifestFile.readText()).put("forceUpdate",forceUpdate)
+                                manifestFile.writeText(current.toString(),Charsets.UTF_8)
+                                publishMessage=if(forceUpdate) "سیاست ذخیره شد: آپدیت اجباری است." else "سیاست ذخیره شد: آپدیت اختیاری است."
+                            }
+                        } catch(e:Exception) { publishMessage="ذخیره سیاست ناموفق بود: " + (e.message ?: "خطای ناشناخته") }
+                    },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) { Text("ذخیره سیاست برای نسخه منتشرشده") }
                     Button(onClick={
                         val uri = selectedApk
                         val code = versionCode.toIntOrNull()
@@ -249,7 +274,7 @@ class MainActivity : ComponentActivity() {
                                 val target=File(dir,"latest.apk")
                                 if(target.exists()) target.delete()
                                 if(!temp.renameTo(target)) error("ذخیره فایل APK ناموفق بود")
-                                val manifest=JSONObject().put("versionName",versionName.trim()).put("versionCode",code).put("notes",notes.trim()).put("apkPath","/update/latest.apk")
+                                val manifest=JSONObject().put("versionName",versionName.trim()).put("versionCode",code).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("apkPath","/update/latest.apk")
                                 File(dir,"latest.json").writeText(manifest.toString(),Charsets.UTF_8)
                                 publishMessage="نسخه ${versionName.trim()} ذخیره شد. برای دریافت کاربران، سرور را روشن نگه دار."
                             } catch(e:Exception) {
