@@ -575,8 +575,17 @@ class PartyXBackend(private val root: File) {
         if(!featureEnabled("publicMatchmaking") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val username=cleanName(name)
         val selected=game.trim().take(40).ifBlank { "مافیا" }
-        val requiredPlayers=requiredPlayersInput.coerceIn(2,10)
-        val maxPlayers=maxPlayersInput.coerceIn(requiredPlayers,10)
+        val configuredPlayers = when(selected) {
+            "مافیا" -> 5 to 10
+            "منچ" -> 2 to 4
+            "اونو" -> 2 to 4
+            "دار کلمات" -> 2 to 6
+            "اسم و فامیل","نقاشی و حدس" -> 2 to 8
+            "دوز","چهار در یک خط" -> 2 to 2
+            else -> requiredPlayersInput.coerceIn(2,10) to maxPlayersInput.coerceIn(2,10)
+        }
+        val requiredPlayers=configuredPlayers.first.coerceIn(2,10)
+        val maxPlayers=configuredPlayers.second.coerceIn(requiredPlayers,10)
         val countdownSeconds=countdownSecondsInput.coerceIn(2,10)
         val waitSeconds=state.getJSONObject("gameConfig").optInt("matchWaitSeconds",20).coerceIn(5,60)
         val now=System.currentTimeMillis()
