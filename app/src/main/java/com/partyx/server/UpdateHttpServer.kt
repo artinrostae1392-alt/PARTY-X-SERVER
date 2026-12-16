@@ -13,6 +13,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun temporarilyBlockReward(code:String,durationMinutes:Int):JSONObject=backend.temporarilyBlockReward(code,durationMinutes)
     fun resetLeaderboard():JSONObject=backend.resetLeaderboard()
     fun grantCoins(username:String,amount:Int):JSONObject=backend.adminGrantCoins(username,amount)
+    fun grantGems(username:String,amount:Int):JSONObject=backend.adminGrantGems(username,amount)
     fun grantItem(username:String,itemId:String):JSONObject=backend.adminGrantItem(username,itemId)
     fun dashboardStats():JSONObject=backend.dashboardStats()
     fun adminPlayers():JSONObject=backend.adminPlayers()
