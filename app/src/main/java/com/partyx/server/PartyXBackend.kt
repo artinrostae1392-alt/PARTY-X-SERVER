@@ -34,11 +34,32 @@ class PartyXBackend(private val root: File) {
         if (!state.has("clans")) state.put("clans", JSONObject())
         if (!state.has("socialMessages")) state.put("socialMessages", JSONArray())
         if (!state.has("presence")) state.put("presence", JSONObject())
+        if (!state.has("gameConfig")) state.put("gameConfig", JSONObject()
+            .put("maintenanceMode", false)
+            .put("newAccountsEnabled", true)
+            .put("publicMatchmaking", true)
+            .put("privateRooms", true)
+            .put("clansEnabled", true)
+            .put("chatEnabled", true)
+            .put("shopEnabled", true)
+            .put("rewardsEnabled", true)
+            .put("matchWaitSeconds", 20))
         val savedSessions = state.getJSONObject("sessions")
         val sessionKeys = savedSessions.keys()
         while (sessionKeys.hasNext()) { val key = sessionKeys.next(); sessions[key] = savedSessions.optString(key) }
         save()
     }
+
+    fun gameConfig(): JSONObject = synchronized(lock) { JSONObject(state.getJSONObject("gameConfig").toString()) }
+    fun updateGameConfig(input: JSONObject): JSONObject = synchronized(lock) {
+        val config = state.getJSONObject("gameConfig")
+        val boolKeys = listOf("maintenanceMode","newAccountsEnabled","publicMatchmaking","privateRooms","clansEnabled","chatEnabled","shopEnabled","rewardsEnabled")
+        boolKeys.forEach { key -> if(input.has(key)) config.put(key,input.optBoolean(key,config.optBoolean(key))) }
+        if(input.has("matchWaitSeconds")) config.put("matchWaitSeconds",input.optInt("matchWaitSeconds",20).coerceIn(5,60))
+        save()
+        JSONObject(config.toString()).put("success",true)
+    }
+    private fun featureEnabled(key: String): Boolean = state.getJSONObject("gameConfig").optBoolean(key,true)
 
     private fun save() { stateFile.writeText(state.toString(), Charsets.UTF_8) }
     private fun cleanName(value: String) = value.trim().take(24).ifBlank { "Player" }
@@ -85,6 +106,7 @@ class PartyXBackend(private val root: File) {
     }
 
     fun register(displayNameInput: String, usernameInput: String, password: String): JSONObject = synchronized(lock) {
+        if(!featureEnabled("newAccountsEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","registration_disabled")
         val display = displayNameInput.trim().take(30)
         val username = usernameInput.trim()
         if (display.length < 2) return@synchronized JSONObject().put("error", "display_name_invalid")
@@ -267,6 +289,7 @@ class PartyXBackend(private val root: File) {
     }
 
     fun purchaseShopItem(usernameInput: String, itemId: String): JSONObject = synchronized(lock) {
+        if(!featureEnabled("shopEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val username = cleanName(usernameInput)
         val items = shop().getJSONArray("items")
         var selected: JSONObject? = null
@@ -305,6 +328,7 @@ class PartyXBackend(private val root: File) {
     }
 
     fun createRoom(name: String, game: String): JSONObject = synchronized(lock) {
+        if(!featureEnabled("privateRooms") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val rooms = state.getJSONObject("rooms"); var code: String
         do { code = Random.nextInt(100000,1000000).toString() } while (rooms.has(code))
         val room = JSONObject().put("code",code).put("host",cleanName(name)).put("game",game.take(40)).put("players",JSONArray().put(cleanName(name))).put("createdAt",System.currentTimeMillis())
@@ -318,6 +342,7 @@ class PartyXBackend(private val root: File) {
         if(!exists) players.put(username); save(); JSONObject(room.toString())
     }
     fun joinPublicQueue(name: String, game: String): JSONObject = synchronized(lock) {
+        if(!featureEnabled("publicMatchmaking") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val username=cleanName(name); val selected=game.trim().take(40).ifBlank { "مافیا" }
         val rooms=state.getJSONObject("rooms"); val now=System.currentTimeMillis()
         val keys=rooms.keys(); val stale=ArrayList<String>()
@@ -357,6 +382,7 @@ class PartyXBackend(private val root: File) {
     }
 
     fun createClan(nameInput: String, usernameInput: String): JSONObject = synchronized(lock) {
+        if(!featureEnabled("clansEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val name = nameInput.trim().take(24)
         if (name.length < 3) return@synchronized JSONObject().put("error", "clan_name_invalid")
         val clans = state.getJSONObject("clans")
@@ -479,6 +505,7 @@ class PartyXBackend(private val root: File) {
         JSONObject(p.toString()).put("privateMatch",isPrivate)
     }
     fun redeem(name: String, codeInput: String): JSONObject = synchronized(lock) {
+        if(!featureEnabled("rewardsEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val code=codeInput.trim().uppercase(); val codes=state.getJSONObject("codes")
         if(!codes.has(code)) return@synchronized JSONObject().put("error","invalid_code")
         val reward=codes.getJSONObject(code)
