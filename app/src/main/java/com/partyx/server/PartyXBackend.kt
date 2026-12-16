@@ -253,17 +253,46 @@ class PartyXBackend(private val root: File) {
         if(!codes.has(code)) return@synchronized JSONObject().put("error","invalid_code")
         val reward=codes.getJSONObject(code)
         if(!reward.optBoolean("active",true)) return@synchronized JSONObject().put("error","inactive_code")
-        val used=reward.getJSONArray("usedBy"); val username=cleanName(name)
-        for(i in 0 until used.length()) if(used.optString(i)==username) return@synchronized JSONObject().put("error","already_used")
-        used.put(username); val p=player(username); p.put("coins",p.optInt("coins")+reward.optInt("coins")); save()
-        JSONObject().put("success",true).put("coinsAwarded",reward.optInt("coins")).put("profile",JSONObject(p.toString()))
+        val used=reward.optJSONArray("usedBy") ?: JSONArray().also { reward.put("usedBy",it) }
+        val username=cleanName(name)
+        val counts=reward.optJSONObject("useCounts") ?: JSONObject().also { reward.put("useCounts",it) }
+        val prior=counts.optInt(username,0)
+        val perPerson=reward.optInt("usesPerPerson",1).coerceAtLeast(1)
+        if(prior>=perPerson) return@synchronized JSONObject().put("error","already_used")
+        var personExists=false
+        for(i in 0 until used.length()) if(used.optString(i)==username) personExists=true
+        val maxPeople=reward.optInt("maxPeople",0)
+        if(!personExists && maxPeople>0 && used.length()>=maxPeople) return@synchronized JSONObject().put("error","invalid_code")
+        counts.put(username,prior+1)
+        if(!personExists) used.put(username)
+        val p=player(username); p.put("coins",p.optInt("coins")+reward.optInt("coins")); save()
+        JSONObject().put("success",true).put("coinsAwarded",reward.optInt("coins")).put("usesLeft",(perPerson-prior-1).coerceAtLeast(0)).put("profile",JSONObject(p.toString()))
     }
-    fun createReward(coins: Int, requested: String = ""): JSONObject = synchronized(lock) {
+    fun createReward(coins: Int, requested: String = "", maxPeople: Int = 0, usesPerPerson: Int = 1): JSONObject = synchronized(lock) {
         val codes=state.getJSONObject("codes"); var code=requested.trim().uppercase().filter { it.isLetterOrDigit() }.take(16)
         if(code.isBlank()) do { code="PX"+Random.nextInt(100000,999999) } while(codes.has(code))
         if(codes.has(code)) return@synchronized JSONObject().put("error","code_exists")
-        codes.put(code,JSONObject().put("coins",coins.coerceIn(1,100000)).put("active",true).put("usedBy",JSONArray())); save()
-        JSONObject().put("code",code).put("coins",coins.coerceIn(1,100000))
+        val people=maxPeople.coerceIn(0,1000000)
+        val uses=usesPerPerson.coerceIn(1,1000000)
+        codes.put(code,JSONObject().put("coins",coins.coerceIn(1,100000)).put("active",true).put("usedBy",JSONArray()).put("useCounts",JSONObject()).put("maxPeople",people).put("usesPerPerson",uses).put("createdAt",System.currentTimeMillis()))
+        save()
+        JSONObject().put("code",code).put("coins",coins.coerceIn(1,100000)).put("maxPeople",people).put("usesPerPerson",uses)
+    }
+    fun listRewards(): JSONObject = synchronized(lock) {
+        val result=JSONArray(); val codes=state.getJSONObject("codes"); val keys=codes.keys()
+        while(keys.hasNext()) {
+            val code=keys.next(); val reward=codes.getJSONObject(code)
+            result.put(JSONObject().put("code",code).put("coins",reward.optInt("coins")).put("active",reward.optBoolean("active",true))
+                .put("maxPeople",reward.optInt("maxPeople",0)).put("usesPerPerson",reward.optInt("usesPerPerson",1))
+                .put("peopleUsed",reward.optJSONArray("usedBy")?.length() ?: 0))
+        }
+        JSONObject().put("codes",result)
+    }
+    fun deactivateReward(codeInput: String): JSONObject = synchronized(lock) {
+        val code=codeInput.trim().uppercase(); val codes=state.getJSONObject("codes")
+        val reward=codes.optJSONObject(code) ?: return@synchronized JSONObject().put("error","invalid_code")
+        reward.put("active",false); save()
+        JSONObject().put("success",true).put("code",code)
     }
     fun resetLeaderboard(): JSONObject = synchronized(lock) {
         val players=state.getJSONObject("players"); val keys=players.keys()
