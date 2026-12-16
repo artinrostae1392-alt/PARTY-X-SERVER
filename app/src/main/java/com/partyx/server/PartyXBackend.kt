@@ -89,8 +89,10 @@ class PartyXBackend(private val root: File) {
     private fun player(name: String): JSONObject {
         val key = cleanName(name)
         val players = state.getJSONObject("players")
-        if (!players.has(key)) players.put(key, JSONObject().put("username", key).put("coins", 0).put("trophies", 0).put("wins", 0).put("losses", 0).put("xp", 0).put("level", 1))
-        return players.getJSONObject(key)
+        if (!players.has(key)) players.put(key, JSONObject().put("username", key).put("coins", 0).put("gems", 0).put("trophies", 0).put("wins", 0).put("losses", 0).put("xp", 0).put("level", 1))
+        val current = players.getJSONObject(key)
+        if (!current.has("gems")) current.put("gems", 0)
+        return current
     }
     private fun passwordHash(password: String, salt: ByteArray): String {
         val spec = PBEKeySpec(password.toCharArray(), salt, 120000, 256)
@@ -475,8 +477,38 @@ class PartyXBackend(private val root: File) {
     }
     fun shop(): JSONObject {
         val items = JSONArray()
-        listOf(Triple("frame_gold", "قاب طلایی پروفایل", 180), Triple("frame_neon", "قاب نئون", 240), Triple("badge_champion", "نشان قهرمان", 300), Triple("badge_veteran", "نشان بازیکن باسابقه", 150), Triple("sticker_crown", "تاج طلایی", 120), Triple("sticker_dragon", "اژدهای آتشین", 180), Triple("sticker_rocket", "موشک فضایی", 100), Triple("sticker_ghost", "روح بامزه", 90), Triple("sticker_trophy", "جام افسانه‌ای", 220), Triple("sticker_unicorn", "تک‌شاخ رنگین", 160), Triple("sticker_robot", "ربات نئون", 140), Triple("sticker_diamond", "الماس درخشان", 250)).forEach { (id,n,p) -> items.put(JSONObject().put("id",id).put("name",n).put("price",p).put("type", if (id.startsWith("frame_")) "profile_frame" else if (id.startsWith("badge_")) "profile_badge" else "animated_sticker")) }
+        fun add(id: String, name: String, type: String, price: Int = 0, gemPrice: Int = 0, preview: String = "✨", category: String = "ویژه") {
+            items.put(JSONObject().put("id", id).put("name", name).put("type", type)
+                .put("price", price).put("gemPrice", gemPrice).put("preview", preview).put("category", category))
+        }
+        add("frame_gold", "قاب طلایی افسانه‌ای", "profile_frame", gemPrice=3, preview="👑", category="قاب")
+        add("frame_neon", "قاب نئون سایبری", "profile_frame", gemPrice=4, preview="💠", category="قاب")
+        add("frame_royal", "قاب سلطنتی", "profile_frame", gemPrice=7, preview="🏆", category="قاب")
+        add("badge_champion", "نشان قهرمان", "profile_badge", gemPrice=5, preview="🏅", category="نشان")
+        add("badge_veteran", "نشان بازیکن باسابقه", "profile_badge", price=650, preview="🎖️", category="نشان")
+        add("sticker_crown", "پک تاج و افتخار", "animated_sticker", price=180, preview="👑", category="ایموجی")
+        add("sticker_dragon", "پک اژدهای آتشین", "animated_sticker", price=260, preview="🐉", category="ایموجی")
+        add("sticker_rocket", "پک موشک فضایی", "animated_sticker", price=140, preview="🚀", category="ایموجی")
+        add("sticker_ghost", "پک روح بامزه", "animated_sticker", price=120, preview="👻", category="ایموجی")
+        add("sticker_trophy", "پک جام افسانه‌ای", "animated_sticker", price=300, preview="🏆", category="ایموجی")
+        add("sticker_unicorn", "پک تک‌شاخ رنگین", "animated_sticker", price=220, preview="🦄", category="ایموجی")
+        add("sticker_robot", "پک ربات نئون", "animated_sticker", price=190, preview="🤖", category="ایموجی")
+        add("sticker_diamond", "پک الماس درخشان", "animated_sticker", gemPrice=2, preview="💎", category="ایموجی")
+        add("chat_bubble_gold", "حباب چت طلایی", "chat_cosmetic", gemPrice=3, preview="💬", category="چت")
+        add("profile_aura", "هاله پروفایل", "profile_cosmetic", gemPrice=6, preview="🌟", category="ویژه")
         return JSONObject().put("items", items)
+    }
+
+    fun exchangeGems(usernameInput: String, gemsInput: Int): JSONObject = synchronized(lock) {
+        val gems = gemsInput.coerceIn(1, 10)
+        if (gems != gemsInput) return@synchronized JSONObject().put("error", "invalid_gem_amount")
+        val p = player(usernameInput)
+        if (p.optInt("gems") < gems) return@synchronized JSONObject().put("error", "not_enough_gems")
+        val coins = when (gems) { 1 -> 100; 5 -> 600; 10 -> 1300; else -> return@synchronized JSONObject().put("error", "invalid_gem_amount") }
+        p.put("gems", p.optInt("gems") - gems)
+        p.put("coins", (p.optLong("coins") + coins.toLong()).coerceAtMost(2000000000L).toInt())
+        save()
+        JSONObject().put("success", true).put("profile", JSONObject(p.toString())).put("coinsAwarded", coins).put("gemsSpent", gems)
     }
 
     fun purchaseShopItem(usernameInput: String, itemId: String): JSONObject = synchronized(lock) {
@@ -494,9 +526,15 @@ class PartyXBackend(private val root: File) {
         for (i in 0 until inventory.length()) if (inventory.optString(i) == itemId) {
             return@synchronized JSONObject().put("error", "already_owned")
         }
-        val price = item.optInt("price")
-        if (p.optInt("coins") < price) return@synchronized JSONObject().put("error", "not_enough_coins")
-        p.put("coins", p.optInt("coins") - price)
+        val gemPrice = item.optInt("gemPrice")
+        val coinPrice = item.optInt("price")
+        if (gemPrice > 0) {
+            if (p.optInt("gems") < gemPrice) return@synchronized JSONObject().put("error", "not_enough_gems")
+            p.put("gems", p.optInt("gems") - gemPrice)
+        } else {
+            if (p.optInt("coins") < coinPrice) return@synchronized JSONObject().put("error", "not_enough_coins")
+            p.put("coins", p.optInt("coins") - coinPrice)
+        }
         inventory.put(itemId)
         save()
         JSONObject().put("success", true).put("profile", JSONObject(p.toString())).put("item", JSONObject(item.toString()))
