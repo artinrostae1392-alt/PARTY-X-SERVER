@@ -450,7 +450,11 @@ class PartyXBackend(private val root: File) {
             val own = allHands.optJSONArray(username) ?: JSONArray()
             val counts = JSONObject()
             for (i in 0 until players.length()) counts.put(players.optString(i), allHands.optJSONArray(players.optString(i))?.length() ?: 0)
-            visibleState.put("hand", own).put("handCounts", counts).remove("hands").remove("drawPile").remove("discardPile")
+            visibleState.put("hand", own)
+            visibleState.put("handCounts", counts)
+            visibleState.remove("hands")
+            visibleState.remove("drawPile")
+            visibleState.remove("discardPile")
         }
         visibleState
     }
@@ -662,7 +666,11 @@ class PartyXBackend(private val root: File) {
             val own = allHands.optJSONArray(username) ?: JSONArray()
             val counts = JSONObject()
             for (i in 0 until players.length()) counts.put(players.optString(i), allHands.optJSONArray(players.optString(i))?.length() ?: 0)
-            response.put("hand", own).put("handCounts", counts).remove("hands").remove("drawPile").remove("discardPile")
+            response.put("hand", own)
+            response.put("handCounts", counts)
+            response.remove("hands")
+            response.remove("drawPile")
+            response.remove("discardPile")
         }
         response
     }
