@@ -764,9 +764,7 @@ class PartyXBackend(private val root: File) {
         if (game == "اونو") {
             if (current.optString("result").isNotEmpty()) return@synchronized JSONObject().put("error", "game_finished")
             val turnIndex = current.optInt("turnIndex", 0).coerceIn(0, players.length() - 1)
-            if (players.optString(turnIndex) != username) return@synchronized JSONObject().put("error", "not_your_turn")
             val hands = current.optJSONObject("hands") ?: return@synchronized JSONObject().put("error", "state_missing")
-            val hand = hands.optJSONArray(username) ?: return@synchronized JSONObject().put("error", "hand_missing")
             val type = action.optString("type")
             val drawPile = current.optJSONArray("drawPile") ?: JSONArray()
             val discard = current.optJSONArray("discardPile") ?: JSONArray()
@@ -785,6 +783,25 @@ class PartyXBackend(private val root: File) {
                 drawPile.remove(drawPile.length() - 1)
                 return card
             }
+            val pendingUno = current.optString("unoPending", "")
+            if (type == "call_uno") {
+                if (pendingUno != username) return@synchronized JSONObject().put("error", "uno_call_not_available")
+                current.put("unoPending", "")
+                save()
+                return@synchronized JSONObject().put("ok", true)
+            }
+            if (type == "catch_uno") {
+                if (pendingUno.isBlank() || pendingUno == username)
+                    return@synchronized JSONObject().put("error", "uno_catch_not_available")
+                val caughtHand = hands.optJSONArray(pendingUno) ?: return@synchronized JSONObject().put("error", "hand_missing")
+                repeat(2) { val picked = drawOne(); if (picked.isNotBlank()) caughtHand.put(picked) }
+                current.put("unoPending", "")
+                save()
+                return@synchronized JSONObject().put("ok", true).put("caught", pendingUno)
+            }
+            if (pendingUno.isNotBlank()) current.put("unoPending", "")
+            if (players.optString(turnIndex) != username) return@synchronized JSONObject().put("error", "not_your_turn")
+            val hand = hands.optJSONArray(username) ?: return@synchronized JSONObject().put("error", "hand_missing")
             val drawnBy = current.optString("drawnBy", "")
             val drawnCard = current.optString("drawnCard", "")
             val pendingDrawFour = current.optJSONObject("pendingDrawFour")
@@ -845,8 +862,6 @@ class PartyXBackend(private val root: File) {
                 val currentColor = current.optString("currentColor")
                 if (color != "وحشی" && color != currentColor && face != top)
                     return@synchronized JSONObject().put("error", "card_not_playable")
-                if (hand.length() == 2 && action.optBoolean("declareUno") != true)
-                    return@synchronized JSONObject().put("error", "must_declare_uno")
                 if (color == "وحشی" && face == "+4" && (0 until hand.length()).any { idx ->
                         idx != handIndex && hand.optString(idx).substringBefore("|") == currentColor
                     }) return@synchronized JSONObject().put("error", "wild_draw_four_not_allowed")
@@ -857,6 +872,7 @@ class PartyXBackend(private val root: File) {
                 discard.put(card)
                 current.put("topCard", card).put("currentColor", selectedColor)
                     .put("drawnBy", "").put("drawnCard", "")
+                current.put("unoPending", if (hand.length() == 1) username else "")
                 if (hand.length() == 0 && face != "+4") {
                     current.put("result", "won").put("winner", username)
                 } else {
