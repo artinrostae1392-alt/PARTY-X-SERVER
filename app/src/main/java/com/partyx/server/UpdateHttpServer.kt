@@ -40,7 +40,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                 "/health" -> newFixedLengthResponse(Response.Status.OK,"text/plain; charset=utf-8","PARTY X game API online")
                 "/api/config" -> json(backend.gameConfig())
                 "/update/latest.json" -> { val f=File(updateDirectory,"latest.json"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"application/json","{\"error\":\"no_release\"}") else newFixedLengthResponse(Response.Status.OK,"application/json; charset=utf-8",f.readText(Charsets.UTF_8)) }
-                "/update/latest.apk" -> { val f=File(updateDirectory,"latest.apk"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","No APK published") else newChunkedResponse(Response.Status.OK,"application/vnd.android.package-archive",f.inputStream()) }
+                "/update/latest.apk" -> { val f=File(updateDirectory,"latest.apk"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","No APK published") else newFixedLengthResponse(Response.Status.OK,"application/vnd.android.package-archive",f.inputStream(),f.length()) }
                 "/api/admin/key" -> if(session.remoteIpAddress!="127.0.0.1" && session.remoteIpAddress!="0:0:0:0:0:0:0:1") json(JSONObject().put("error","local_only"),Response.Status.FORBIDDEN) else json(JSONObject().put("adminKey",backend.adminKeyFile.readText().trim()))
                 "/api/auth/register" -> { val r=backend.register(b.optString("displayName"),b.optString("username"),b.optString("password")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                 "/api/auth/login" -> { val r=backend.login(b.optString("username"),b.optString("recoveryCode"),b.optString("password")); json(r,if(r.has("error")) Response.Status.UNAUTHORIZED else Response.Status.OK) }
@@ -103,7 +103,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/admin/leaderboard/reset" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.resetLeaderboard())
                         "/api/admin/key" -> if(session.remoteIpAddress!="127.0.0.1" && session.remoteIpAddress!="0:0:0:0:0:0:0:1") json(JSONObject().put("error","local_only"),Response.Status.FORBIDDEN) else json(JSONObject().put("adminKey",backend.adminKeyFile.readText().trim()))
                         "/update/latest.json" -> { val f=File(updateDirectory,"latest.json"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"application/json","{\"error\":\"no_release\"}") else newFixedLengthResponse(Response.Status.OK,"application/json; charset=utf-8",f.readText(Charsets.UTF_8)) }
-                        "/update/latest.apk" -> { val f=File(updateDirectory,"latest.apk"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","No APK published") else newChunkedResponse(Response.Status.OK,"application/vnd.android.package-archive",f.inputStream()) }
+                        "/update/latest.apk" -> { val f=File(updateDirectory,"latest.apk"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","No APK published") else newFixedLengthResponse(Response.Status.OK,"application/vnd.android.package-archive",f.inputStream(),f.length()) }
                         else -> newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","Not found")
                     }
                 }
