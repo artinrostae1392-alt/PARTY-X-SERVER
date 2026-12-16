@@ -701,7 +701,10 @@ class PartyXBackend(private val root: File) {
                     hands.put(players.optString(i), hand)
                 }
                 var first = deck.removeAt(deck.lastIndex)
-                while (first.startsWith("وحشی|") && deck.isNotEmpty()) { deck.add(first); first = deck.removeAt(deck.lastIndex) }
+                while (first.substringAfter("|", "") in listOf("پرش", "برعکس", "+2", "+4", "تغییر رنگ") && deck.isNotEmpty()) {
+                    deck.add(first)
+                    first = deck.removeAt(deck.lastIndex)
+                }
                 fresh.put("hands", hands).put("drawPile", JSONArray().also { a -> deck.forEach { a.put(it) } })
                     .put("discardPile", JSONArray().put(first)).put("topCard", first)
                     .put("currentColor", first.substringBefore("|")).put("turnIndex", 0).put("direction", 1)
@@ -783,15 +786,25 @@ class PartyXBackend(private val root: File) {
                 drawPile.remove(drawPile.length() - 1)
                 return card
             }
+            val drawnBy = current.optString("drawnBy", "")
+            val drawnCard = current.optString("drawnCard", "")
             if (type == "draw_card") {
+                if (drawnBy == username) return@synchronized JSONObject().put("error", "already_drew_this_turn")
                 val card = drawOne()
                 if (card.isBlank()) return@synchronized JSONObject().put("error", "deck_empty")
                 hand.put(card)
-                current.put("turnIndex", (turnIndex + current.optInt("direction", 1) + players.length()) % players.length())
+                current.put("drawnBy", username).put("drawnCard", card)
+            } else if (type == "pass_turn") {
+                if (drawnBy != username || drawnCard.isBlank())
+                    return@synchronized JSONObject().put("error", "must_draw_before_passing")
+                val step = current.optInt("direction", 1)
+                current.put("turnIndex", (turnIndex + step + players.length()) % players.length())
+                current.put("drawnBy", "").put("drawnCard", "")
             } else if (type == "play_card") {
                 val card = action.optString("card")
-                var handIndex = -1
-                for (i in 0 until hand.length()) if (hand.optString(i) == card) { handIndex = i; break }
+                if (drawnBy == username && drawnCard.isNotBlank() && card != drawnCard)
+                    return@synchronized JSONObject().put("error", "only_drawn_card_can_be_played")
+                val handIndex = (0 until hand.length()).firstOrNull { hand.optString(it) == card } ?: -1
                 if (handIndex < 0) return@synchronized JSONObject().put("error", "card_not_in_hand")
                 val parts = card.split("|", limit = 2)
                 if (parts.size != 2) return@synchronized JSONObject().put("error", "invalid_card")
@@ -803,26 +816,35 @@ class PartyXBackend(private val root: File) {
                     return@synchronized JSONObject().put("error", "card_not_playable")
                 if (hand.length() == 2 && action.optBoolean("declareUno") != true)
                     return@synchronized JSONObject().put("error", "must_declare_uno")
+                if (color == "وحشی" && face == "+4" && (0 until hand.length()).any { idx ->
+                        idx != handIndex && hand.optString(idx).substringBefore("|") == currentColor
+                    }) return@synchronized JSONObject().put("error", "wild_draw_four_not_allowed")
                 val selectedColor = if (color == "وحشی") action.optString("wildColor") else color
                 if (color == "وحشی" && selectedColor !in listOf("قرمز", "آبی", "سبز", "زرد"))
                     return@synchronized JSONObject().put("error", "choose_wild_color")
                 hand.remove(handIndex)
                 discard.put(card)
                 current.put("topCard", card).put("currentColor", selectedColor)
+                    .put("drawnBy", "").put("drawnCard", "")
                 if (hand.length() == 0) {
                     current.put("result", "won").put("winner", username)
                 } else {
-                    var step = current.optInt("direction", 1)
-                    var next = (turnIndex + step + players.length()) % players.length()
+                    val direction = current.optInt("direction", 1)
+                    var next = (turnIndex + direction + players.length()) % players.length()
                     when (face) {
-                        "برعکس" -> { step *= -1; current.put("direction", step); if (players.length() == 2) next = (turnIndex + step + players.length()) % players.length() }
-                        "پرش" -> next = (next + step + players.length()) % players.length()
+                        "برعکس" -> {
+                            val reversed = -direction
+                            current.put("direction", reversed)
+                            next = if (players.length() == 2) turnIndex
+                                else (turnIndex + reversed + players.length()) % players.length()
+                        }
+                        "پرش" -> next = (next + direction + players.length()) % players.length()
                         "+2", "+4" -> {
                             val count = if (face == "+2") 2 else 4
                             val target = players.optString(next)
                             val targetHand = hands.optJSONArray(target) ?: JSONArray().also { hands.put(target, it) }
                             repeat(count) { val picked = drawOne(); if (picked.isNotBlank()) targetHand.put(picked) }
-                            next = (next + step + players.length()) % players.length()
+                            next = (next + direction + players.length()) % players.length()
                         }
                     }
                     current.put("turnIndex", next)
