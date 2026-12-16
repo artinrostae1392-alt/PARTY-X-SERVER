@@ -33,6 +33,7 @@ class PartyXBackend(private val root: File) {
         if (!state.has("sessions")) state.put("sessions", JSONObject())
         if (!state.has("clans")) state.put("clans", JSONObject())
         if (!state.has("socialMessages")) state.put("socialMessages", JSONArray())
+        if (!state.has("presence")) state.put("presence", JSONObject())
         val savedSessions = state.getJSONObject("sessions")
         val sessionKeys = savedSessions.keys()
         while (sessionKeys.hasNext()) { val key = sessionKeys.next(); sessions[key] = savedSessions.optString(key) }
@@ -213,6 +214,42 @@ class PartyXBackend(private val root: File) {
         }
         save()
         JSONObject().put("success", true)
+    }
+
+
+    fun heartbeat(usernameInput: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        state.getJSONObject("presence").put(username, System.currentTimeMillis())
+        save()
+        JSONObject().put("success", true).put("serverTime", System.currentTimeMillis())
+    }
+
+    fun dashboardStats(): JSONObject = synchronized(lock) {
+        val now = System.currentTimeMillis()
+        val presence = state.getJSONObject("presence")
+        val active = ArrayList<String>()
+        val keys = presence.keys()
+        while (keys.hasNext()) {
+            val user = keys.next()
+            if (now - presence.optLong(user) <= 90_000L) active.add(user)
+        }
+        JSONObject()
+            .put("registeredUsers", state.getJSONObject("accounts").length())
+            .put("onlineUsers", active.size)
+            .put("clanCount", state.getJSONObject("clans").length())
+            .put("roomCount", state.getJSONObject("rooms").length())
+            .put("activeUsers", JSONArray(active))
+    }
+
+    fun allClans(): JSONObject = synchronized(lock) {
+        val result = JSONArray()
+        val clans = state.getJSONObject("clans")
+        val keys = clans.keys()
+        while (keys.hasNext()) {
+            val clan = clans.optJSONObject(keys.next()) ?: continue
+            result.put(JSONObject(clan.toString()).put("memberCount", clan.optJSONArray("members")?.length() ?: 0))
+        }
+        JSONObject().put("clans", result)
     }
 
     fun profile(name: String): JSONObject = synchronized(lock) { JSONObject(player(name).toString()) }
