@@ -34,6 +34,7 @@ class PartyXBackend(private val root: File) {
         if (!state.has("accounts")) state.put("accounts", JSONObject())
         if (!state.has("sessions")) state.put("sessions", JSONObject())
         if (!state.has("clans")) state.put("clans", JSONObject())
+        if (!state.has("groups")) state.put("groups", JSONObject())
         if (!state.has("socialMessages")) state.put("socialMessages", JSONArray())
         if (!state.has("presence")) state.put("presence", JSONObject())
         if (!state.has("gameConfig")) state.put("gameConfig", JSONObject()
@@ -286,7 +287,13 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("clans", result)
     }
 
-    fun profile(name: String): JSONObject = synchronized(lock) { JSONObject(player(name).toString()) }
+    fun profile(name: String): JSONObject = synchronized(lock) {
+        if (name.equals("support_official", true)) return@synchronized JSONObject().put("username", "support_official").put("displayName", "پشتیبانی رسمی").put("verified", true).put("supportOfficial", true)
+        val account = state.getJSONObject("accounts").optJSONObject(accountKey(name))
+        val p = JSONObject(player(name).toString())
+        if (account != null) p.put("displayName", account.optString("displayName", name)).put("username", account.optString("username", name)).put("verified", account.optBoolean("verified", false))
+        p
+    }
     fun leaderboard(): JSONObject = synchronized(lock) {
         val rows = ArrayList<JSONObject>(); val keys = state.getJSONObject("players").keys()
         while (keys.hasNext()) rows.add(JSONObject(state.getJSONObject("players").getJSONObject(keys.next()).toString()))
@@ -871,6 +878,225 @@ class PartyXBackend(private val root: File) {
                 (sender.equals(other, true) && recipient.equals(username, true))) result.put(JSONObject(item.toString()))
         }
         JSONObject().put("messages", result)
+    }
+
+
+    private fun replaceExactUsername(value: Any?, oldName: String, newName: String): Any? {
+        return when (value) {
+            is String -> if (value.equals(oldName, true)) newName else value
+            is JSONObject -> {
+                val out = JSONObject()
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val nextKey = if (key.equals(oldName, true)) newName else key
+                    out.put(nextKey, replaceExactUsername(value.opt(key), oldName, newName))
+                }
+                out
+            }
+            is JSONArray -> {
+                val out = JSONArray()
+                for (i in 0 until value.length()) out.put(replaceExactUsername(value.opt(i), oldName, newName))
+                out
+            }
+            else -> value
+        }
+    }
+
+    fun updateProfile(token: String, displayNameInput: String, usernameInput: String): JSONObject = synchronized(lock) {
+        val oldName = sessions[tokenDigest(token)] ?: return@synchronized JSONObject().put("error", "unauthorized")
+        val display = displayNameInput.trim().take(30)
+        val nextName = usernameInput.trim()
+        if (display.length < 2) return@synchronized JSONObject().put("error", "display_name_invalid")
+        if (!nextName.matches(Regex("[A-Za-z0-9_]{3,20}"))) return@synchronized JSONObject().put("error", "username_invalid")
+        val oldKey = accountKey(oldName)
+        val nextKey = accountKey(nextName)
+        val accounts = state.getJSONObject("accounts")
+        if (nextKey != oldKey && accounts.has(nextKey)) return@synchronized JSONObject().put("error", "username_taken")
+        val account = accounts.optJSONObject(oldKey) ?: return@synchronized JSONObject().put("error", "account_not_found")
+        val players = state.getJSONObject("players")
+        val playerData = players.optJSONObject(oldName) ?: player(oldName)
+        if (nextKey != oldKey) {
+            accounts.remove(oldKey)
+            account.put("username", nextName)
+            accounts.put(nextKey, account)
+            players.remove(oldName)
+            playerData.put("username", nextName)
+            players.put(nextName, playerData)
+            val sessionKeys = sessions.keys.toList()
+            sessionKeys.forEach { digest ->
+                if (sessions[digest].equals(oldName, true)) {
+                    sessions[digest] = nextName
+                    state.getJSONObject("sessions").put(digest, nextName)
+                }
+            }
+            val presence = state.optJSONObject("presence") ?: JSONObject()
+            val lastSeen = presence.optLong(oldName, 0L)
+            presence.remove(oldName)
+            if (lastSeen > 0L) presence.put(nextName, lastSeen)
+            state.put("presence", presence)
+            listOf("rooms", "publicQueues", "publicMatches", "clans", "socialMessages", "groups", "codes").forEach { key ->
+                val data = state.opt(key)
+                if (data != null) state.put(key, replaceExactUsername(data, oldName, nextName))
+            }
+        }
+        account.put("displayName", display)
+        playerData.put("displayName", display).put("username", nextName)
+        save()
+        JSONObject(playerData.toString()).put("success", true).put("username", nextName).put("displayName", display)
+    }
+
+    fun searchUser(usernameInput: String): JSONObject = synchronized(lock) {
+        val query = usernameInput.trim().removePrefix("@")
+        val account = state.getJSONObject("accounts").optJSONObject(accountKey(query))
+            ?: return@synchronized JSONObject().put("error", "user_not_found")
+        val name = account.optString("username")
+        val p = state.getJSONObject("players").optJSONObject(name) ?: JSONObject()
+        JSONObject().put("username", name).put("displayName", account.optString("displayName"))
+            .put("verified", account.optBoolean("verified", false)).put("profile", JSONObject(p.toString()))
+    }
+
+    fun createGroup(usernameInput: String, nameInput: String, isPublic: Boolean): JSONObject = synchronized(lock) {
+        if (!featureEnabled("chatEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error", "feature_disabled")
+        val name = nameInput.trim().take(32)
+        if (name.length < 3) return@synchronized JSONObject().put("error", "group_name_invalid")
+        val groups = state.getJSONObject("groups")
+        var code: String
+        do { code = Random.nextInt(100000, 1000000).toString() } while (groups.has(code))
+        val username = cleanName(usernameInput)
+        val group = JSONObject().put("code", code).put("name", name).put("public", isPublic)
+            .put("owner", username).put("members", JSONArray().put(username))
+            .put("requests", JSONArray()).put("createdAt", System.currentTimeMillis())
+        groups.put(code, group); save()
+        JSONObject(group.toString()).put("memberCount", 1)
+    }
+
+    fun joinGroup(codeInput: String, usernameInput: String): JSONObject = synchronized(lock) {
+        if (!featureEnabled("chatEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error", "feature_disabled")
+        val code = codeInput.filter(Char::isDigit).take(6)
+        val group = state.getJSONObject("groups").optJSONObject(code) ?: return@synchronized JSONObject().put("error", "group_not_found")
+        val username = cleanName(usernameInput)
+        val members = group.optJSONArray("members") ?: JSONArray().also { group.put("members", it) }
+        if ((0 until members.length()).any { members.optString(it).equals(username, true) })
+            return@synchronized JSONObject().put("success", true).put("joined", true).put("group", JSONObject(group.toString()))
+        if (group.optBoolean("public")) {
+            if (members.length() >= 500) return@synchronized JSONObject().put("error", "group_full")
+            members.put(username); save()
+            JSONObject().put("success", true).put("joined", true).put("group", JSONObject(group.toString()))
+        } else {
+            val requests = group.optJSONArray("requests") ?: JSONArray().also { group.put("requests", it) }
+            if (!(0 until requests.length()).any { requests.optString(it).equals(username, true) }) requests.put(username)
+            save()
+            JSONObject().put("success", true).put("joined", false).put("requestPending", true)
+        }
+    }
+
+    fun listGroups(usernameInput: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        val result = JSONArray()
+        val groups = state.getJSONObject("groups")
+        val keys = groups.keys()
+        while (keys.hasNext()) {
+            val group = groups.optJSONObject(keys.next()) ?: continue
+            val members = group.optJSONArray("members") ?: JSONArray()
+            if ((0 until members.length()).any { members.optString(it).equals(username, true) }) {
+                result.put(JSONObject().put("code", group.optString("code")).put("name", group.optString("name"))
+                    .put("public", group.optBoolean("public")).put("owner", group.optString("owner"))
+                    .put("memberCount", members.length()))
+            }
+        }
+        JSONObject().put("groups", result)
+    }
+
+    fun groupInfo(codeInput: String): JSONObject = synchronized(lock) {
+        val code = codeInput.filter(Char::isDigit).take(6)
+        val group = state.getJSONObject("groups").optJSONObject(code) ?: return@synchronized JSONObject().put("error", "group_not_found")
+        JSONObject().put("code", code).put("name", group.optString("name")).put("public", group.optBoolean("public"))
+            .put("memberCount", group.optJSONArray("members")?.length() ?: 0)
+    }
+
+    fun groupRequests(codeInput: String, usernameInput: String): JSONObject = synchronized(lock) {
+        val group = state.getJSONObject("groups").optJSONObject(codeInput.filter(Char::isDigit).take(6))
+            ?: return@synchronized JSONObject().put("error", "group_not_found")
+        if (!group.optString("owner").equals(cleanName(usernameInput), true)) return@synchronized JSONObject().put("error", "not_group_owner")
+        JSONObject().put("requests", JSONArray(group.optJSONArray("requests")?.toString() ?: "[]"))
+    }
+
+    fun decideGroupRequest(codeInput: String, usernameInput: String, requestedUser: String, accept: Boolean): JSONObject = synchronized(lock) {
+        val group = state.getJSONObject("groups").optJSONObject(codeInput.filter(Char::isDigit).take(6))
+            ?: return@synchronized JSONObject().put("error", "group_not_found")
+        if (!group.optString("owner").equals(cleanName(usernameInput), true)) return@synchronized JSONObject().put("error", "not_group_owner")
+        val requests = group.optJSONArray("requests") ?: JSONArray()
+        val members = group.optJSONArray("members") ?: JSONArray().also { group.put("members", it) }
+        val target = requestedUser.trim()
+        var found = false
+        val remaining = JSONArray()
+        for (i in 0 until requests.length()) {
+            val value = requests.optString(i)
+            if (value.equals(target, true)) found = true else remaining.put(value)
+        }
+        if (!found) return@synchronized JSONObject().put("error", "request_not_found")
+        group.put("requests", remaining)
+        if (accept && !(0 until members.length()).any { members.optString(it).equals(target, true) }) members.put(target)
+        save()
+        JSONObject().put("success", true).put("accepted", accept)
+    }
+
+    fun groupMessages(codeInput: String, usernameInput: String): JSONObject = synchronized(lock) {
+        val code = codeInput.filter(Char::isDigit).take(6)
+        val group = state.getJSONObject("groups").optJSONObject(code) ?: return@synchronized JSONObject().put("error", "group_not_found")
+        val username = cleanName(usernameInput)
+        val members = group.optJSONArray("members") ?: JSONArray()
+        if (!(0 until members.length()).any { members.optString(it).equals(username, true) }) return@synchronized JSONObject().put("error", "not_group_member")
+        val result = JSONArray()
+        val all = state.getJSONArray("socialMessages")
+        for (i in 0 until all.length()) {
+            val item = all.optJSONObject(i) ?: continue
+            if (item.optString("type") == "group" && item.optString("groupCode") == code) result.put(JSONObject(item.toString()))
+        }
+        JSONObject().put("messages", result)
+    }
+
+    fun sendGroupMessage(codeInput: String, usernameInput: String, textInput: String): JSONObject = synchronized(lock) {
+        if (!featureEnabled("chatEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error", "feature_disabled")
+        val code = codeInput.filter(Char::isDigit).take(6)
+        val group = state.getJSONObject("groups").optJSONObject(code) ?: return@synchronized JSONObject().put("error", "group_not_found")
+        val username = cleanName(usernameInput)
+        val members = group.optJSONArray("members") ?: JSONArray()
+        if (!(0 until members.length()).any { members.optString(it).equals(username, true) }) return@synchronized JSONObject().put("error", "not_group_member")
+        val messageText = textInput.trim().take(1000)
+        if (messageText.isBlank()) return@synchronized JSONObject().put("error", "message_empty")
+        val message = JSONObject().put("id", UUID.randomUUID().toString()).put("type", "group")
+            .put("groupCode", code).put("sender", username).put("text", messageText).put("createdAt", System.currentTimeMillis())
+        state.getJSONArray("socialMessages").put(message); save()
+        JSONObject(message.toString())
+    }
+
+    fun adminSendOfficialSupportMessage(key: String, recipientInput: String, textInput: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        if (!featureEnabled("chatEnabled")) return@synchronized JSONObject().put("error", "feature_disabled")
+        val text = textInput.trim().take(1000)
+        if (text.isBlank()) return@synchronized JSONObject().put("error", "message_empty")
+        val accounts = state.getJSONObject("accounts")
+        val requested = recipientInput.trim().removePrefix("@")
+        val targets = if (requested == "*" || requested.equals("all", true)) {
+            val out = ArrayList<String>(); val keys = accounts.keys()
+            while (keys.hasNext()) out.add(accounts.optJSONObject(keys.next())?.optString("username").orEmpty())
+            out
+        } else {
+            val account = accounts.optJSONObject(accountKey(requested))
+                ?: return@synchronized JSONObject().put("error", "user_not_found")
+            listOf(account.optString("username"))
+        }
+        val messages = state.getJSONArray("socialMessages")
+        targets.filter { it.isNotBlank() }.forEach { target ->
+            messages.put(JSONObject().put("id", UUID.randomUUID().toString()).put("type", "direct")
+                .put("sender", "support_official").put("senderDisplayName", "پشتیبانی رسمی")
+                .put("senderVerified", true).put("recipient", target).put("text", text)
+                .put("createdAt", System.currentTimeMillis()))
+        }
+        save()
+        JSONObject().put("success", true).put("sentCount", targets.size).put("broadcast", requested == "*" || requested.equals("all", true))
     }
 
     fun matchResult(name: String, won: Boolean, isPrivate: Boolean): JSONObject = synchronized(lock) {
