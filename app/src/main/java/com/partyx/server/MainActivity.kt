@@ -177,9 +177,9 @@ class MainActivity : ComponentActivity() {
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF3B2107), Deep, Color(0xFF090603)))).padding(16.dp)) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF211A12), Deep, Color(0xFF0D0F13)))).padding(16.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically, modifier=Modifier.fillMaxWidth().padding(top=10.dp,bottom=18.dp)) {
-                Surface(color=Color(0xFF29232B), shape=RoundedCornerShape(16.dp), border=BorderStroke(1.dp,Gold.copy(alpha=.65f)), shadowElevation=9.dp) { Icon(Icons.Default.Dns, null, tint=Gold, modifier=Modifier.padding(12.dp).size(31.dp)) }
+                Surface(color=Color(0xFF29232B), shape=RoundedCornerShape(16.dp), border=BorderStroke(1.dp,Gold.copy(alpha=.65f)), shadowElevation=3.dp) { Icon(Icons.Default.Dns, null, tint=Gold, modifier=Modifier.padding(12.dp).size(31.dp)) }
                 Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
                     Text("PARTY X SERVER", color=Color.White, fontSize=21.sp, fontWeight=FontWeight.Black)
                     Text("مدیریت سرور بازی", color=Cream, fontSize=12.sp)
@@ -527,9 +527,10 @@ class MainActivity : ComponentActivity() {
                         Text("ارسال هدیه به بازیکن",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
                         Text("با نام کاربری دقیق، برای هر حساب سکه یا آیتم فروشگاه ارسال کن.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=5.dp,bottom=12.dp))
                         OutlinedTextField(value=giftTarget,onValueChange={giftTarget=it.filter { ch -> ch.isLetterOrDigit() || ch=='_' }.take(20)},label={Text("نام کاربری بازیکن")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                        Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Button(onClick={giftMode="coins"},modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=if(giftMode=="coins") Gold else Panel,contentColor=if(giftMode=="coins") Deep else Cream)) { Text("ارسال سکه") }
-                            OutlinedButton(onClick={giftMode="item"},modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) { Text("ارسال آیتم") }
+                        Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            listOf("coins" to "سکه","gems" to "جم","item" to "آیتم").forEach { (mode,label) ->
+                                Button(onClick={giftMode=mode},modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=4.dp,vertical=8.dp),colors=ButtonDefaults.buttonColors(containerColor=if(giftMode==mode) Gold else Panel,contentColor=if(giftMode==mode) Deep else Cream)) { Text("ارسال $label",fontSize=10.sp) }
+                            }
                         }
                         if(giftMode=="coins") {
                             OutlinedTextField(value=giftCoins,onValueChange={giftCoins=it.filter(Char::isDigit).take(7)},label={Text("مقدار سکه (۱ تا ۱٬۰۰۰٬۰۰۰)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
@@ -553,9 +554,9 @@ class MainActivity : ComponentActivity() {
                             val amount=giftCoins.toIntOrNull()
                             if(!running || server==null) adminMessage="ابتدا سرور را روشن کن."
                             else if(giftTarget.trim().length<3) adminMessage="نام کاربری معتبر وارد کن."
-                            else if(giftMode=="coins" && (amount==null || amount !in 1..1000000)) adminMessage="مقدار سکه باید بین ۱ تا ۱٬۰۰۰٬۰۰۰ باشد."
+                            else if((giftMode=="coins" && (amount==null || amount !in 1..1000000)) || (giftMode=="gems" && (amount==null || amount !in 1..100000))) adminMessage=if(giftMode=="coins") "مقدار سکه باید بین ۱ تا ۱٬۰۰۰٬۰۰۰ باشد." else "مقدار جم باید بین ۱ تا ۱۰۰٬۰۰۰ باشد."
                             else {
-                                val result=if(giftMode=="coins") server.grantCoins(giftTarget.trim(),amount!!) else server.grantItem(giftTarget.trim(),giftItem)
+                                val result=when(giftMode) { "coins" -> server.grantCoins(giftTarget.trim(),amount!!); "gems" -> server.grantGems(giftTarget.trim(),amount!!); else -> server.grantItem(giftTarget.trim(),giftItem) }
                                 adminMessage=when(result.optString("error")) {
                                     "user_not_found" -> "این نام کاربری در سرور وجود ندارد."
                                     "already_owned" -> "این بازیکن این آیتم را قبلاً دارد."
@@ -658,7 +659,7 @@ class MainActivity : ComponentActivity() {
                 }
                 else -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        Surface(color=Color(0xFF211B24), shape=RoundedCornerShape(24.dp), modifier=Modifier.fillMaxWidth(), border=BorderStroke(1.dp,Gold.copy(alpha=.72f)), shadowElevation=13.dp) {
+                        Surface(color=Color(0xFF211B24), shape=RoundedCornerShape(24.dp), modifier=Modifier.fillMaxWidth(), border=BorderStroke(1.dp,Gold.copy(alpha=.72f)), shadowElevation=4.dp) {
                             Box(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF47301D),Color(0xFF211B24),Color(0xFF1A2028))))) {
                                 Row(Modifier.padding(horizontal=16.dp, vertical=19.dp), verticalAlignment=Alignment.CenterVertically) {
                                     Surface(color=if(running) Color(0xFF1C493B) else Color(0xFF49302B),shape=RoundedCornerShape(17.dp)) {
@@ -753,14 +754,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun RowScope.ServerTile(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,color:Color,onClick:()->Unit) {
-    Surface(color=Color(0xFF211B24),shape=RoundedCornerShape(20.dp),modifier=Modifier.weight(1f).height(104.dp).clickable(onClick=onClick),border=BorderStroke(1.dp,color.copy(alpha=.82f)),shadowElevation=11.dp) {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(color.copy(alpha=.22f),Color(0xFF211B24))))) {
-            Column(Modifier.fillMaxSize().padding(7.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                Surface(color=color.copy(alpha=.34f),shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,color.copy(alpha=.55f))) {
-                    Icon(icon,null,tint=Color.White,modifier=Modifier.padding(9.dp).size(25.dp))
-                }
-                Text(title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=11.sp,modifier=Modifier.padding(top=7.dp),maxLines=1)
+    Surface(color=Color(0xFF211F20),shape=RoundedCornerShape(17.dp),modifier=Modifier.weight(1f).height(88.dp).clickable(onClick=onClick),border=BorderStroke(1.dp,Color.White.copy(alpha=.07f)),shadowElevation=2.dp) {
+        Row(Modifier.fillMaxSize().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
+            Surface(color=color.copy(alpha=.15f),shape=RoundedCornerShape(12.dp)) {
+                Icon(icon,null,tint=color,modifier=Modifier.padding(9.dp).size(22.dp))
             }
+            Text(title,color=Cream,fontWeight=FontWeight.SemiBold,fontSize=10.sp,modifier=Modifier.padding(start=7.dp),maxLines=2)
         }
     }
 }
