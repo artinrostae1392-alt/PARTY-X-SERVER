@@ -445,6 +445,48 @@ class PartyXBackend(private val root: File) {
         JSONObject(current.toString()).put("success", true)
     }
 
+    fun finishGame(matchIdInput: String, usernameInput: String): JSONObject = synchronized(lock) {
+        val matchId = matchIdInput.take(80)
+        val username = cleanName(usernameInput)
+        val match = state.getJSONObject("publicMatches").optJSONObject(matchId)
+            ?: return@synchronized JSONObject().put("error", "match_not_found")
+        val players = match.optJSONArray("players") ?: JSONArray()
+        var member = false
+        for (i in 0 until players.length()) if (players.optString(i) == username) member = true
+        if (!member) return@synchronized JSONObject().put("error", "not_match_player")
+        if (match.optBoolean("settled")) return@synchronized JSONObject().put("success", true).put("alreadySettled", true)
+        val gameState = match.optJSONObject("gameState") ?: return@synchronized JSONObject().put("error", "game_not_finished")
+        val result = gameState.optString("result")
+        if (result.isBlank()) return@synchronized JSONObject().put("error", "game_not_finished")
+        val winner = when (result) {
+            "X" -> players.optString(0)
+            "O" -> players.optString(1)
+            else -> ""
+        }
+        val config = state.getJSONObject("gameConfig")
+        val updated = JSONArray()
+        for (i in 0 until players.length()) {
+            val playerName = players.optString(i)
+            val p = player(playerName)
+            val won = winner.isNotBlank() && playerName == winner
+            if (won) {
+                p.put("wins", p.optInt("wins") + 1)
+                p.put("coins", p.optInt("coins") + config.optInt("winCoins", 10))
+                p.put("xp", p.optInt("xp") + config.optInt("winXp", 25))
+                p.put("trophies", (p.optInt("trophies") + config.optInt("winTrophies", 3)).coerceAtLeast(0))
+            } else if (winner.isNotBlank()) {
+                p.put("losses", p.optInt("losses") + 1)
+                p.put("xp", p.optInt("xp") + config.optInt("lossXp", 5))
+                p.put("trophies", (p.optInt("trophies") - config.optInt("lossTrophies", 1)).coerceAtLeast(0))
+            }
+            p.put("level", (p.optInt("xp") / 100) + 1)
+            updated.put(JSONObject(p.toString()))
+        }
+        match.put("settled", true).put("winner", winner).put("finishedAt", System.currentTimeMillis())
+        save()
+        JSONObject().put("success", true).put("winner", winner).put("draw", winner.isBlank()).put("profiles", updated)
+    }
+
     private fun isClanMember(clan: JSONObject, username: String): Boolean {
         val members = clan.optJSONArray("members") ?: JSONArray()
         for (i in 0 until members.length()) if (members.optString(i) == username) return true
