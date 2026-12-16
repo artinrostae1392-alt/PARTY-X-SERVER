@@ -89,6 +89,11 @@ class MainActivity : ComponentActivity() {
     var supportRecipient by remember { mutableStateOf("") }
     var supportText by remember { mutableStateOf("") }
     var supportInboxRows by remember { mutableStateOf(listOf<JSONObject>()) }
+    var giftTarget by remember { mutableStateOf("") }
+    var giftCoins by remember { mutableStateOf("100") }
+    var giftItem by remember { mutableStateOf("frame_gold") }
+    var giftMenuExpanded by remember { mutableStateOf(false) }
+    var giftMode by remember { mutableStateOf("coins") }
 
     LaunchedEffect(page, running, httpServer) {
         if(page=="انتشار نسخه") {
@@ -328,6 +333,60 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
+                "هدیه به بازیکن" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("ارسال هدیه به بازیکن",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("با نام کاربری دقیق، برای هر حساب سکه یا آیتم فروشگاه ارسال کن.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=5.dp,bottom=12.dp))
+                        OutlinedTextField(value=giftTarget,onValueChange={giftTarget=it.filter { ch -> ch.isLetterOrDigit() || ch=='_' }.take(20)},label={Text("نام کاربری بازیکن")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Button(onClick={giftMode="coins"},modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=if(giftMode=="coins") Gold else Panel,contentColor=if(giftMode=="coins") Deep else Cream)) { Text("ارسال سکه") }
+                            OutlinedButton(onClick={giftMode="item"},modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) { Text("ارسال آیتم") }
+                        }
+                        if(giftMode=="coins") {
+                            OutlinedTextField(value=giftCoins,onValueChange={giftCoins=it.filter(Char::isDigit).take(7)},label={Text("مقدار سکه (۱ تا ۱٬۰۰۰٬۰۰۰)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        } else {
+                            val giftOptions=listOf("frame_gold" to "قاب طلایی","frame_neon" to "قاب نئون","badge_champion" to "نشان قهرمان","badge_veteran" to "نشان بازیکن باسابقه","sticker_crown" to "تاج طلایی","sticker_dragon" to "اژدهای آتشین","sticker_rocket" to "موشک فضایی","sticker_ghost" to "روح بامزه","sticker_trophy" to "جام افسانه‌ای","sticker_unicorn" to "تک‌شاخ رنگین","sticker_robot" to "ربات نئون","sticker_diamond" to "الماس درخشان")
+                            Box(Modifier.fillMaxWidth().padding(top=8.dp)) {
+                                OutlinedButton(onClick={giftMenuExpanded=true},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
+                                    Text(giftOptions.firstOrNull{it.first==giftItem}?.second ?: giftItem)
+                                    Spacer(Modifier.weight(1f))
+                                    Icon(Icons.Default.ArrowDropDown,null)
+                                }
+                                DropdownMenu(expanded=giftMenuExpanded,onDismissRequest={giftMenuExpanded=false}) {
+                                    giftOptions.forEach { option ->
+                                        DropdownMenuItem(text={Text(option.second)},onClick={giftItem=option.first;giftMenuExpanded=false})
+                                    }
+                                }
+                            }
+                        }
+                        Button(onClick={
+                            val server=httpServer
+                            val amount=giftCoins.toIntOrNull()
+                            if(!running || server==null) adminMessage="ابتدا سرور را روشن کن."
+                            else if(giftTarget.trim().length<3) adminMessage="نام کاربری معتبر وارد کن."
+                            else if(giftMode=="coins" && (amount==null || amount !in 1..1000000)) adminMessage="مقدار سکه باید بین ۱ تا ۱٬۰۰۰٬۰۰۰ باشد."
+                            else {
+                                val result=if(giftMode=="coins") server.grantCoins(giftTarget.trim(),amount!!) else server.grantItem(giftTarget.trim(),giftItem)
+                                adminMessage=when(result.optString("error")) {
+                                    "user_not_found" -> "این نام کاربری در سرور وجود ندارد."
+                                    "already_owned" -> "این بازیکن این آیتم را قبلاً دارد."
+                                    "shop_item_not_found" -> "آیتم انتخاب‌شده پیدا نشد."
+                                    "invalid_amount" -> "مقدار سکه معتبر نیست."
+                                    else -> if(result.optBoolean("success")) {
+                                        if(giftMode=="coins") "${amount} سکه به @${result.optString("username")} داده شد. موجودی جدید: ${result.optInt("coins")}"
+                                        else "آیتم ${result.optJSONObject("item")?.optString("name")} به @${result.optString("username")} داده شد."
+                                    } else "ارسال هدیه انجام نشد."
+                                }
+                            }
+                        },modifier=Modifier.fillMaxWidth().padding(top=14.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) {
+                            Icon(Icons.Default.CardGiftcard,null)
+                            Text("  تأیید و ارسال هدیه",fontWeight=FontWeight.Bold)
+                        }
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=12.dp))
+                        Text("هدیه فقط به حسابی ارسال می‌شود که قبلاً ثبت‌نام کرده باشد. آیتم تکراری دوباره به موجودی اضافه نمی‌شود.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=10.dp))
+                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
                 "لیدربورد" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Text("مدیریت لیدربورد",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
@@ -463,6 +522,11 @@ class MainActivity : ComponentActivity() {
                                 ServerTile(Icons.Default.Analytics,"آمار و کلن‌ها",Color(0xFF28664F)){page="آمار و کلن‌ها"}
                                 ServerTile(Icons.Default.Tune,"تنظیمات بازی",Color(0xFF72502C)){page="تنظیمات بازی"}
                                 ServerTile(Icons.Default.Chat,"پشتیبانی رسمی",Color(0xFF245A9B)){page="پشتیبانی رسمی"}
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                ServerTile(Icons.Default.CardGiftcard,"هدیه به بازیکن",Color(0xFF5B3F82)){page="هدیه به بازیکن"}
+                                Spacer(Modifier.weight(1f))
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
