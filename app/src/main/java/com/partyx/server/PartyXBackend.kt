@@ -460,7 +460,10 @@ class PartyXBackend(private val root: File) {
         if (name.equals("support_official", true)) return@synchronized JSONObject().put("username", "support_official").put("displayName", "پشتیبانی رسمی").put("verified", true).put("supportOfficial", true)
         val account = state.getJSONObject("accounts").optJSONObject(accountKey(name))
         val p = JSONObject(player(name).toString())
-        if (account != null) p.put("displayName", account.optString("displayName", name)).put("username", account.optString("username", name)).put("verified", account.optBoolean("verified", false))
+        if (account != null) p.put("displayName", account.optString("displayName", name)).put("username", account.optString("username", name))
+            .put("verified", account.optBoolean("verified", false))
+            .put("warnings", JSONArray(account.optJSONArray("warnings")?.toString() ?: "[]"))
+            .put("banned", account.optBoolean("banned", false))
         p
     }
     fun leaderboard(): JSONObject = synchronized(lock) {
