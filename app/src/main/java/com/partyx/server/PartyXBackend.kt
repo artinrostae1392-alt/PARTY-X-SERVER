@@ -787,7 +787,39 @@ class PartyXBackend(private val root: File) {
             }
             val drawnBy = current.optString("drawnBy", "")
             val drawnCard = current.optString("drawnCard", "")
-            if (type == "draw_card") {
+            val pendingDrawFour = current.optJSONObject("pendingDrawFour")
+            if (pendingDrawFour != null) {
+                if (pendingDrawFour.optString("target") != username)
+                    return@synchronized JSONObject().put("error", "challenge_target_only")
+                val attacker = pendingDrawFour.optString("attacker")
+                val previousColor = pendingDrawFour.optString("previousColor")
+                if (type == "challenge_draw_four") {
+                    val attackerHand = hands.optJSONArray(attacker) ?: JSONArray()
+                    val wasIllegal = (0 until attackerHand.length()).any {
+                        attackerHand.optString(it).substringBefore("|") == previousColor
+                    }
+                    if (wasIllegal) {
+                        repeat(4) { val picked = drawOne(); if (picked.isNotBlank()) attackerHand.put(picked) }
+                        current.put("turnIndex", turnIndex)
+                        current.put("challengeResult", "successful")
+                    } else {
+                        repeat(6) { val picked = drawOne(); if (picked.isNotBlank()) hand.put(picked) }
+                        current.put("turnIndex", (turnIndex + current.optInt("direction", 1) + players.length()) % players.length())
+                        current.put("challengeResult", "failed")
+                        if ((hands.optJSONArray(attacker)?.length() ?: 1) == 0)
+                            current.put("result", "won").put("winner", attacker)
+                    }
+                    current.remove("pendingDrawFour")
+                    current.put("drawnBy", "").put("drawnCard", "")
+                } else if (type == "accept_draw_four") {
+                    repeat(4) { val picked = drawOne(); if (picked.isNotBlank()) hand.put(picked) }
+                    current.put("turnIndex", (turnIndex + current.optInt("direction", 1) + players.length()) % players.length())
+                    current.remove("pendingDrawFour")
+                    current.put("drawnBy", "").put("drawnCard", "")
+                    if ((hands.optJSONArray(attacker)?.length() ?: 1) == 0)
+                        current.put("result", "won").put("winner", attacker)
+                } else return@synchronized JSONObject().put("error", "draw_four_response_required")
+            } else if (type == "draw_card") {
                 if (drawnBy == username) return@synchronized JSONObject().put("error", "already_drew_this_turn")
                 val card = drawOne()
                 if (card.isBlank()) return@synchronized JSONObject().put("error", "deck_empty")
@@ -825,9 +857,10 @@ class PartyXBackend(private val root: File) {
                 discard.put(card)
                 current.put("topCard", card).put("currentColor", selectedColor)
                     .put("drawnBy", "").put("drawnCard", "")
-                if (hand.length() == 0) {
+                if (hand.length() == 0 && face != "+4") {
                     current.put("result", "won").put("winner", username)
                 } else {
+                    val previousColor = currentColor
                     val direction = current.optInt("direction", 1)
                     var next = (turnIndex + direction + players.length()) % players.length()
                     when (face) {
@@ -838,12 +871,17 @@ class PartyXBackend(private val root: File) {
                                 else (turnIndex + reversed + players.length()) % players.length()
                         }
                         "پرش" -> next = (next + direction + players.length()) % players.length()
-                        "+2", "+4" -> {
-                            val count = if (face == "+2") 2 else 4
+                        "+2" -> {
                             val target = players.optString(next)
                             val targetHand = hands.optJSONArray(target) ?: JSONArray().also { hands.put(target, it) }
-                            repeat(count) { val picked = drawOne(); if (picked.isNotBlank()) targetHand.put(picked) }
+                            repeat(2) { val picked = drawOne(); if (picked.isNotBlank()) targetHand.put(picked) }
                             next = (next + direction + players.length()) % players.length()
+                        }
+                        "+4" -> {
+                            current.put("pendingDrawFour", JSONObject()
+                                .put("attacker", username)
+                                .put("target", players.optString(next))
+                                .put("previousColor", previousColor))
                         }
                     }
                     current.put("turnIndex", next)
