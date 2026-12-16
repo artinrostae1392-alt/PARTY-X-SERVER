@@ -360,11 +360,19 @@ class PartyXBackend(private val root: File) {
         var exists=false; for(i in 0 until players.length()) if(players.optString(i)==username) exists=true
         if(!exists) players.put(username); save(); JSONObject(room.toString())
     }
-    fun joinPublicQueue(name: String, game: String, requiredPlayersInput: Int = 2): JSONObject = synchronized(lock) {
+    fun joinPublicQueue(
+        name: String,
+        game: String,
+        requiredPlayersInput: Int = 2,
+        maxPlayersInput: Int = requiredPlayersInput,
+        countdownSecondsInput: Int = 2
+    ): JSONObject = synchronized(lock) {
         if(!featureEnabled("publicMatchmaking") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val username=cleanName(name)
         val selected=game.trim().take(40).ifBlank { "مافیا" }
         val requiredPlayers=requiredPlayersInput.coerceIn(2,10)
+        val maxPlayers=maxPlayersInput.coerceIn(requiredPlayers,10)
+        val countdownSeconds=countdownSecondsInput.coerceIn(2,10)
         val waitSeconds=state.getJSONObject("gameConfig").optInt("matchWaitSeconds",20).coerceIn(5,60)
         val now=System.currentTimeMillis()
         val queues=state.getJSONObject("publicQueues")
@@ -395,7 +403,7 @@ class PartyXBackend(private val root: File) {
         }
         var already=false
         for(i in 0 until players.length()) if(players.optString(i)==username) already=true
-        if(!already && players.length()<requiredPlayers) players.put(username)
+        if(!already && players.length()<maxPlayers) players.put(username)
         lastSeen.put(username,now)
         var readyAt=queue.optLong("readyAt",0L)
         if(players.length()>=requiredPlayers) {
@@ -403,11 +411,12 @@ class PartyXBackend(private val root: File) {
                 readyAt=now
                 queue.put("readyAt",readyAt)
             }
-            val remaining=(2000L-(now-readyAt)).coerceAtLeast(0L)
+            val remaining=(countdownSeconds*1000L-(now-readyAt)).coerceAtLeast(0L)
             if(remaining<=0L) {
                 val matchId=UUID.randomUUID().toString()
                 val match=JSONObject().put("matchId",matchId).put("game",selected)
                     .put("players",JSONArray(players.toString())).put("requiredPlayers",requiredPlayers)
+                    .put("minPlayers",requiredPlayers).put("maxPlayers",maxPlayers)
                     .put("createdAt",now).put("matched",true)
                 matches.put(matchId,match); queues.remove(selected); save()
                 return@synchronized JSONObject(match.toString()).put("waiting",false).put("countdownComplete",true)
@@ -417,7 +426,8 @@ class PartyXBackend(private val root: File) {
                 .put("countdown",true).put("countdownRemaining",kotlin.math.ceil(remaining/1000.0).toInt())
                 .put("game",selected).put("players",JSONArray(players.toString()))
                 .put("playerCount",players.length()).put("requiredPlayers",requiredPlayers)
-                .put("waitSeconds",waitSeconds)
+                .put("minPlayers",requiredPlayers).put("maxPlayers",maxPlayers)
+                .put("waitSeconds",waitSeconds).put("countdownSeconds",countdownSeconds)
         } else {
             if(readyAt>0L) {
                 queue.put("readyAt",0L)
@@ -427,7 +437,8 @@ class PartyXBackend(private val root: File) {
             return@synchronized JSONObject().put("success",true).put("matched",false).put("waiting",true)
                 .put("countdown",false).put("game",selected).put("players",JSONArray(players.toString()))
                 .put("playerCount",players.length()).put("requiredPlayers",requiredPlayers)
-                .put("waitSeconds",waitSeconds)
+                .put("minPlayers",requiredPlayers).put("maxPlayers",maxPlayers)
+                .put("waitSeconds",waitSeconds).put("countdownSeconds",countdownSeconds)
         }
     }
 
