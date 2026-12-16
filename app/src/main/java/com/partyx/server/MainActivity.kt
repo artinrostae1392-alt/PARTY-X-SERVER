@@ -781,8 +781,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun RowScope.ServerTile(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,color:Color,onClick:()->Unit) {
     Surface(
-        color=Color(0xFF171C24), shape=RoundedCornerShape(20.dp),
-        modifier=Modifier.weight(1f).height(104.dp).clickable(onClick=onClick),
+        color=Color(0xFF14181F), shape=RoundedCornerShape(17.dp),
+        modifier=Modifier.weight(1f).height(88.dp).clickable(onClick=onClick),
         border=BorderStroke(1.dp,color.copy(alpha=.27f)),
         shadowElevation=3.dp
     ) {
