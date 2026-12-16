@@ -28,6 +28,8 @@ class PartyXBackend(private val root: File) {
         state = if (stateFile.isFile) try { JSONObject(stateFile.readText()) } catch (_: Exception) { JSONObject() } else JSONObject()
         if (!state.has("players")) state.put("players", JSONObject())
         if (!state.has("rooms")) state.put("rooms", JSONObject())
+        if (!state.has("publicQueues")) state.put("publicQueues", JSONObject())
+        if (!state.has("publicMatches")) state.put("publicMatches", JSONObject())
         if (!state.has("codes")) state.put("codes", JSONObject())
         if (!state.has("accounts")) state.put("accounts", JSONObject())
         if (!state.has("sessions")) state.put("sessions", JSONObject())
@@ -351,39 +353,43 @@ class PartyXBackend(private val root: File) {
         var exists=false; for(i in 0 until players.length()) if(players.optString(i)==username) exists=true
         if(!exists) players.put(username); save(); JSONObject(room.toString())
     }
-    fun joinPublicQueue(name: String, game: String): JSONObject = synchronized(lock) {
+    fun joinPublicQueue(name: String, game: String, requiredPlayersInput: Int = 2): JSONObject = synchronized(lock) {
         if(!featureEnabled("publicMatchmaking") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
-        val username=cleanName(name); val selected=game.trim().take(40).ifBlank { "مافیا" }
+        val username=cleanName(name)
+        val selected=game.trim().take(40).ifBlank { "مافیا" }
+        val requiredPlayers=requiredPlayersInput.coerceIn(2,10)
         val waitSeconds=state.getJSONObject("gameConfig").optInt("matchWaitSeconds",20).coerceIn(5,60)
-        val rooms=state.getJSONObject("rooms"); val now=System.currentTimeMillis()
-        val keys=rooms.keys(); val stale=ArrayList<String>()
-        while(keys.hasNext()) {
-            val key=keys.next(); val room=rooms.optJSONObject(key) ?: continue
-            if(room.optBoolean("public",false) && now-room.optLong("createdAt")>waitSeconds * 1000L) stale.add(key)
+        val now=System.currentTimeMillis()
+        val queues=state.getJSONObject("publicQueues")
+        val matches=state.getJSONObject("publicMatches")
+        val matchKeys=matches.keys()
+        while(matchKeys.hasNext()) {
+            val match=matches.optJSONObject(matchKeys.next()) ?: continue
+            if(match.optString("game")!=selected || now-match.optLong("createdAt")>600_000L) continue
+            val participants=match.optJSONArray("players") ?: JSONArray()
+            for(i in 0 until participants.length()) if(participants.optString(i)==username)
+                return@synchronized JSONObject(match.toString()).put("matched",true).put("waiting",false)
         }
-        stale.forEach { rooms.remove(it) }
-        val existingKeys=rooms.keys()
-        while(existingKeys.hasNext()) {
-            val key=existingKeys.next(); val room=rooms.optJSONObject(key) ?: continue
-            if(!room.optBoolean("public",false) || room.optString("game")!=selected) continue
-            val players=room.optJSONArray("players") ?: JSONArray()
-            var already=false
-            for(i in 0 until players.length()) if(players.optString(i)==username) already=true
-            if(already) {
-                val ready=players.length()>=2
-                return@synchronized JSONObject(room.toString()).put("waiting",!ready).put("matched",ready).put("waitSeconds",waitSeconds)
-            }
-            if(players.length()<2) {
-                players.put(username); room.put("matched",true); save()
-                return@synchronized JSONObject(room.toString()).put("waiting",false).put("matched",true)
-            }
+        val oldQueue=queues.optJSONObject(selected)
+        if(oldQueue!=null && now-oldQueue.optLong("createdAt")>waitSeconds*1000L) queues.remove(selected)
+        val queue=queues.optJSONObject(selected) ?: JSONObject().put("game",selected).put("createdAt",now).put("players",JSONArray()).also { queues.put(selected,it) }
+        val players=queue.optJSONArray("players") ?: JSONArray().also { queue.put("players",it) }
+        var already=false
+        for(i in 0 until players.length()) if(players.optString(i)==username) already=true
+        if(!already && players.length()<requiredPlayers) players.put(username)
+        if(players.length()>=requiredPlayers) {
+            val matchId=UUID.randomUUID().toString()
+            val match=JSONObject().put("matchId",matchId).put("game",selected)
+                .put("players",JSONArray(players.toString())).put("requiredPlayers",requiredPlayers)
+                .put("createdAt",now).put("matched",true)
+            matches.put(matchId,match); queues.remove(selected); save()
+            return@synchronized JSONObject(match.toString()).put("waiting",false)
         }
-        var code:String
-        do { code=Random.nextInt(100000,1000000).toString() } while(rooms.has(code))
-        val room=JSONObject().put("code",code).put("host",username).put("game",selected)
-            .put("players",JSONArray().put(username)).put("createdAt",now).put("public",true).put("matched",false)
-        rooms.put(code,room); save()
-        JSONObject(room.toString()).put("waiting",true).put("waitSeconds",20)
+        save()
+        JSONObject().put("success",true).put("matched",false).put("waiting",true)
+            .put("game",selected).put("players",JSONArray(players.toString()))
+            .put("playerCount",players.length()).put("requiredPlayers",requiredPlayers)
+            .put("waitSeconds",waitSeconds)
     }
 
     private fun isClanMember(clan: JSONObject, username: String): Boolean {
