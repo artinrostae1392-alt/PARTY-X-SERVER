@@ -402,7 +402,7 @@ class PartyXBackend(private val root: File) {
         for (i in 0 until players.length()) if (players.optString(i) == username) member = true
         if (!member) return@synchronized JSONObject().put("error", "not_match_player")
         val gameState = match.optJSONObject("gameState") ?: JSONObject()
-            .put("board", JSONArray().put("").put("").put("").put("").put("").put("").put("").put("").put(""))
+            .put("board", JSONArray().also { board -> repeat(if (match.optString("game") == "چهار در یک خط") 42 else 9) { board.put("") } })
             .put("turn", "X").put("result", "").put("events", JSONArray()).also { match.put("gameState", it); save() }
         JSONObject(gameState.toString()).put("matchId", matchId).put("game", match.optString("game"))
             .put("players", JSONArray(players.toString()))
@@ -434,6 +434,33 @@ class PartyXBackend(private val root: File) {
             val lines = listOf(listOf(0,1,2),listOf(3,4,5),listOf(6,7,8),listOf(0,3,6),listOf(1,4,7),listOf(2,5,8),listOf(0,4,8),listOf(2,4,6))
             val won = lines.any { line -> line.all { board.optString(it) == turn } }
             if (won) current.put("result", turn) else if ((0 until 9).all { board.optString(it).isNotEmpty() }) current.put("result", "draw")
+            else current.put("turn", if (turn == "X") "O" else "X")
+        }
+        else if (game == "چهار در یک خط" && action.optString("type") == "drop") {
+            val board = current.optJSONArray("board") ?: JSONArray()
+            val column = action.optInt("column", -1)
+            val turn = current.optString("turn", "X")
+            if (column !in 0..6 || current.optString("result").isNotEmpty())
+                return@synchronized JSONObject().put("error", "invalid_move")
+            if (username != players.optString(if (turn == "X") 0 else 1))
+                return@synchronized JSONObject().put("error", "not_your_turn")
+            var target = -1
+            for (row in 5 downTo 0) if (board.optString(row * 7 + column).isEmpty()) { target = row * 7 + column; break }
+            if (target < 0) return@synchronized JSONObject().put("error", "column_full")
+            board.put(target, turn)
+            fun hasFour(startRow: Int, startCol: Int, dr: Int, dc: Int): Boolean {
+                return (0..3).all { step ->
+                    val r = startRow + dr * step
+                    val col = startCol + dc * step
+                    r in 0..5 && col in 0..6 && board.optString(r * 7 + col) == turn
+                }
+            }
+            var won = false
+            for (r in 0..5) for (col in 0..6) {
+                if (hasFour(r,col,0,1) || hasFour(r,col,1,0) || hasFour(r,col,1,1) || hasFour(r,col,1,-1)) won = true
+            }
+            if (won) current.put("result", turn)
+            else if ((0 until 42).all { board.optString(it).isNotEmpty() }) current.put("result", "draw")
             else current.put("turn", if (turn == "X") "O" else "X")
         }
         val events = current.optJSONArray("events") ?: JSONArray().also { current.put("events", it) }
