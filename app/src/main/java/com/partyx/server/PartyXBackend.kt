@@ -31,6 +31,8 @@ class PartyXBackend(private val root: File) {
         if (!state.has("codes")) state.put("codes", JSONObject())
         if (!state.has("accounts")) state.put("accounts", JSONObject())
         if (!state.has("sessions")) state.put("sessions", JSONObject())
+        if (!state.has("clans")) state.put("clans", JSONObject())
+        if (!state.has("socialMessages")) state.put("socialMessages", JSONArray())
         val savedSessions = state.getJSONObject("sessions")
         val sessionKeys = savedSessions.keys()
         while (sessionKeys.hasNext()) { val key = sessionKeys.next(); sessions[key] = savedSessions.optString(key) }
@@ -270,6 +272,125 @@ class PartyXBackend(private val root: File) {
             .put("players",JSONArray().put(username)).put("createdAt",now).put("public",true).put("matched",false)
         rooms.put(code,room); save()
         JSONObject(room.toString()).put("waiting",true).put("waitSeconds",20)
+    }
+
+    private fun isClanMember(clan: JSONObject, username: String): Boolean {
+        val members = clan.optJSONArray("members") ?: JSONArray()
+        for (i in 0 until members.length()) if (members.optString(i) == username) return true
+        return false
+    }
+
+    fun createClan(nameInput: String, usernameInput: String): JSONObject = synchronized(lock) {
+        val name = nameInput.trim().take(24)
+        if (name.length < 3) return@synchronized JSONObject().put("error", "clan_name_invalid")
+        val clans = state.getJSONObject("clans")
+        val keys = clans.keys()
+        while (keys.hasNext()) {
+            val existing = clans.optJSONObject(keys.next()) ?: continue
+            if (existing.optString("name").equals(name, true)) return@synchronized JSONObject().put("error", "clan_name_taken")
+        }
+        var code: String
+        do { code = Random.nextInt(100000, 1000000).toString() } while (clans.has(code))
+        val username = cleanName(usernameInput)
+        val clan = JSONObject().put("id", code).put("name", name)
+            .put("owner", username).put("members", JSONArray().put(username))
+            .put("createdAt", System.currentTimeMillis())
+        clans.put(code, clan); save()
+        JSONObject(clan.toString()).put("inviteCode", code)
+    }
+
+    fun listClans(usernameInput: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        val result = JSONArray()
+        val clans = state.getJSONObject("clans")
+        val keys = clans.keys()
+        while (keys.hasNext()) {
+            val clan = clans.optJSONObject(keys.next()) ?: continue
+            if (isClanMember(clan, username)) result.put(JSONObject(clan.toString()))
+        }
+        JSONObject().put("clans", result)
+    }
+
+    fun joinClan(codeInput: String, usernameInput: String): JSONObject = synchronized(lock) {
+        val code = codeInput.filter(Char::isDigit).take(6)
+        val clans = state.getJSONObject("clans")
+        val clan = clans.optJSONObject(code) ?: return@synchronized JSONObject().put("error", "clan_not_found")
+        val username = cleanName(usernameInput)
+        val members = clan.optJSONArray("members") ?: JSONArray().also { clan.put("members", it) }
+        if (!isClanMember(clan, username)) {
+            if (members.length() >= 100) return@synchronized JSONObject().put("error", "clan_full")
+            members.put(username); save()
+        }
+        JSONObject(clan.toString())
+    }
+
+    fun clanMessages(clanId: String, usernameInput: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        val clan = state.getJSONObject("clans").optJSONObject(clanId)
+            ?: return@synchronized JSONObject().put("error", "clan_not_found")
+        if (!isClanMember(clan, username)) return@synchronized JSONObject().put("error", "not_clan_member")
+        val result = JSONArray(); val all = state.getJSONArray("socialMessages")
+        for (i in 0 until all.length()) {
+            val item = all.optJSONObject(i) ?: continue
+            if (item.optString("type") == "clan" && item.optString("clanId") == clanId) result.put(JSONObject(item.toString()))
+        }
+        JSONObject().put("messages", result)
+    }
+
+    fun sendClanMessage(clanId: String, usernameInput: String, textInput: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput); val text = textInput.trim().take(1000)
+        if (text.isBlank()) return@synchronized JSONObject().put("error", "message_empty")
+        val clan = state.getJSONObject("clans").optJSONObject(clanId)
+            ?: return@synchronized JSONObject().put("error", "clan_not_found")
+        if (!isClanMember(clan, username)) return@synchronized JSONObject().put("error", "not_clan_member")
+        val message = JSONObject().put("id", UUID.randomUUID().toString()).put("type", "clan")
+            .put("clanId", clanId).put("sender", username).put("text", text).put("createdAt", System.currentTimeMillis())
+        state.getJSONArray("socialMessages").put(message); save()
+        JSONObject(message.toString())
+    }
+
+    fun sendDirectMessage(fromInput: String, toInput: String, textInput: String): JSONObject = synchronized(lock) {
+        val from = cleanName(fromInput); val to = cleanName(toInput); val text = textInput.trim().take(1000)
+        if (from.equals(to, true)) return@synchronized JSONObject().put("error", "cannot_message_self")
+        if (text.isBlank()) return@synchronized JSONObject().put("error", "message_empty")
+        val accounts = state.getJSONObject("accounts")
+        if (!accounts.has(accountKey(to))) return@synchronized JSONObject().put("error", "user_not_found")
+        val message = JSONObject().put("id", UUID.randomUUID().toString()).put("type", "direct")
+            .put("sender", from).put("recipient", to).put("text", text).put("createdAt", System.currentTimeMillis())
+        state.getJSONArray("socialMessages").put(message); save()
+        JSONObject(message.toString())
+    }
+
+    fun directThreads(usernameInput: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput); val latest = LinkedHashMap<String, JSONObject>()
+        val all = state.getJSONArray("socialMessages")
+        for (i in 0 until all.length()) {
+            val item = all.optJSONObject(i) ?: continue
+            if (item.optString("type") != "direct") continue
+            val sender = item.optString("sender"); val recipient = item.optString("recipient")
+            if (!sender.equals(username, true) && !recipient.equals(username, true)) continue
+            val other = if (sender.equals(username, true)) recipient else sender
+            val previous = latest[other]
+            if (previous == null || item.optLong("createdAt") > previous.optLong("createdAt")) latest[other] = item
+        }
+        val result = JSONArray()
+        latest.entries.sortedByDescending { it.value.optLong("createdAt") }.forEach { (other, item) ->
+            result.put(JSONObject().put("username", other).put("lastMessage", item.optString("text")).put("createdAt", item.optLong("createdAt")))
+        }
+        JSONObject().put("threads", result)
+    }
+
+    fun directMessages(usernameInput: String, otherInput: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput); val other = cleanName(otherInput)
+        val result = JSONArray(); val all = state.getJSONArray("socialMessages")
+        for (i in 0 until all.length()) {
+            val item = all.optJSONObject(i) ?: continue
+            if (item.optString("type") != "direct") continue
+            val sender = item.optString("sender"); val recipient = item.optString("recipient")
+            if ((sender.equals(username, true) && recipient.equals(other, true)) ||
+                (sender.equals(other, true) && recipient.equals(username, true))) result.put(JSONObject(item.toString()))
+        }
+        JSONObject().put("messages", result)
     }
 
     fun matchResult(name: String, won: Boolean, isPrivate: Boolean): JSONObject = synchronized(lock) {
