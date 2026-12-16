@@ -408,6 +408,10 @@ class PartyXBackend(private val root: File) {
                 val word = words[Random.nextInt(words.size)]
                 fresh.put("word", word).put("masked", "□".repeat(word.length))
                     .put("usedLetters", JSONArray()).put("attemptsLeft", 6).put("winner", "")
+            } else if (selectedGame == "اسم و فامیل") {
+                val letters = listOf("آ", "ب", "پ", "ت", "ج", "د", "ر", "س", "ش", "م", "ن")
+                fresh.put("letter", letters[Random.nextInt(letters.size)])
+                    .put("submissions", JSONObject()).put("scores", JSONObject()).put("winner", "")
             } else {
                 fresh.put("board", JSONArray().also { board -> repeat(if (selectedGame == "چهار در یک خط") 42 else 9) { board.put("") } })
                     .put("turn", "X")
@@ -436,6 +440,57 @@ class PartyXBackend(private val root: File) {
         val current = match.optJSONObject("gameState") ?: JSONObject()
             .put("board", JSONArray().put("").put("").put("").put("").put("").put("").put("").put("").put(""))
             .put("turn", "X").put("result", "").put("events", JSONArray()).also { match.put("gameState", it) }
+        if (game == "اسم و فامیل" && action.optString("type") == "submit_round") {
+            if (current.optString("result").isNotEmpty()) return@synchronized JSONObject().put("error", "game_finished")
+            val submissions = current.optJSONObject("submissions") ?: JSONObject().also { current.put("submissions", it) }
+            if (submissions.has(username)) return@synchronized JSONObject().put("error", "already_submitted")
+            val incoming = action.optJSONObject("answers") ?: JSONObject()
+            val fields = listOf("name", "surname", "city", "country", "food", "animal")
+            val answers = JSONObject()
+            val letter = current.optString("letter")
+            for (field in fields) {
+                val value = incoming.optString(field).trim().take(30)
+                if (value.isNotEmpty() && !value.startsWith(letter))
+                    return@synchronized JSONObject().put("error", "answer_wrong_letter").put("field", field)
+                answers.put(field, value)
+            }
+            if (fields.none { answers.optString(it).isNotBlank() })
+                return@synchronized JSONObject().put("error", "empty_submission")
+            submissions.put(username, answers)
+            if (submissions.length() >= players.length()) {
+                val scores = JSONObject()
+                for (field in fields) {
+                    val counts = HashMap<String, Int>()
+                    val keys = submissions.keys()
+                    while (keys.hasNext()) {
+                        val playerName = keys.next()
+                        val value = submissions.optJSONObject(playerName)?.optString(field)?.trim().orEmpty()
+                        if (value.isNotBlank()) {
+                            val normalized = value.lowercase().replace("ي", "ی").replace("ك", "ک")
+                            counts[normalized] = (counts[normalized] ?: 0) + 1
+                        }
+                    }
+                    val scored = submissions.keys()
+                    while (scored.hasNext()) {
+                        val playerName = scored.next()
+                        val value = submissions.optJSONObject(playerName)?.optString(field)?.trim().orEmpty()
+                        if (value.isNotBlank()) {
+                            val normalized = value.lowercase().replace("ي", "ی").replace("ك", "ک")
+                            scores.put(playerName, scores.optInt(playerName) + if (counts[normalized] == 1) 10 else 5)
+                        }
+                    }
+                }
+                var winner = ""
+                var best = -1
+                val scoreKeys = scores.keys()
+                while (scoreKeys.hasNext()) {
+                    val playerName = scoreKeys.next()
+                    val score = scores.optInt(playerName)
+                    if (score > best) { best = score; winner = playerName }
+                }
+                current.put("scores", scores).put("winner", winner).put("result", "round_complete")
+            }
+        }
         if (game == "دار کلمات" && action.optString("type") == "guess") {
             val word = current.optString("word")
             if (word.isBlank() || current.optString("result").isNotEmpty())
@@ -522,7 +577,7 @@ class PartyXBackend(private val root: File) {
         val winner = when (result) {
             "X" -> players.optString(0)
             "O" -> players.optString(1)
-            "won" -> gameState.optString("winner")
+            "won", "round_complete" -> gameState.optString("winner")
             else -> ""
         }
         val config = state.getJSONObject("gameConfig")
