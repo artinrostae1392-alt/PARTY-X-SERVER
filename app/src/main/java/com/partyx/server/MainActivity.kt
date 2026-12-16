@@ -70,8 +70,8 @@ class MainActivity : ComponentActivity() {
     var page by remember { mutableStateOf("خانه") }
     var selectedApk by remember { mutableStateOf<Uri?>(null) }
     var selectedName by remember { mutableStateOf("فایلی انتخاب نشده") }
-    var versionName by remember { mutableStateOf("1.0.1") }
-    var versionCode by remember { mutableStateOf("2") }
+    var versionName by remember { mutableStateOf("1.0.67") }
+    var versionCode by remember { mutableStateOf("67") }
     var notes by remember { mutableStateOf("بهبود عملکرد و رفع مشکلات") }
     var publishMessage by remember { mutableStateOf("") }
     var rewardCode by remember { mutableStateOf("") }
