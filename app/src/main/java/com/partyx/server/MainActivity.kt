@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
     var rewardCoins by remember { mutableStateOf("100") }
     var rewardMaxPeople by remember { mutableStateOf("0") }
     var rewardUses by remember { mutableStateOf("1") }
+    var rewardBlockMinutes by remember { mutableStateOf("60") }
     var rewardRows by remember { mutableStateOf(listOf<JSONObject>()) }
     var adminMessage by remember { mutableStateOf("") }
     var httpServer by remember { mutableStateOf<UpdateHttpServer?>(null) }
@@ -180,6 +181,8 @@ class MainActivity : ComponentActivity() {
                         OutlinedTextField(value=rewardCoins,onValueChange={rewardCoins=it.filter(Char::isDigit)},label={Text("جایزه به سکه")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
                         OutlinedTextField(value=rewardMaxPeople,onValueChange={rewardMaxPeople=it.filter(Char::isDigit)},label={Text("حداکثر تعداد نفرات؛ ۰ = نامحدود")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
                         OutlinedTextField(value=rewardUses,onValueChange={rewardUses=it.filter(Char::isDigit)},label={Text("تعداد دفعات مصرف برای هر نفر")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        OutlinedTextField(value=rewardBlockMinutes,onValueChange={rewardBlockMinutes=it.filter(Char::isDigit)},label={Text("مدت مسدودسازی موقت (دقیقه)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        Text("مسدودسازی موقت پس از پایان زمان، خودکار برداشته می‌شود؛ حذف دائمی کد آن را از فهرست و تاریخچه پاک می‌کند.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=6.dp))
                         Button(onClick={
                             val amount=rewardCoins.toIntOrNull()
                             val people=rewardMaxPeople.toIntOrNull()
@@ -203,17 +206,29 @@ class MainActivity : ComponentActivity() {
                                 Column(Modifier.padding(12.dp)) {
                                     Row(verticalAlignment=Alignment.CenterVertically) {
                                         Text(item.optString("code"),color=Gold,fontWeight=FontWeight.Black,fontSize=16.sp,modifier=Modifier.weight(1f))
-                                        Text(if(item.optBoolean("active")) "فعال" else "غیرفعال",color=if(item.optBoolean("active")) Color(0xFF69DDA4) else Color(0xFFFF9A83),fontSize=11.sp)
+                                        val blockedUntil=item.optLong("blockedUntil",0L)
+                                        val temporarilyBlocked=blockedUntil>System.currentTimeMillis()
+                                        Text(if(temporarilyBlocked) "مسدود موقت" else if(item.optBoolean("active")) "فعال" else "وضعیت نامشخص",color=if(item.optBoolean("active")) Color(0xFF69DDA4) else Color(0xFFFF9A83),fontSize=11.sp)
                                     }
                                     Text("${item.optInt("coins")} سکه • نفرات: ${if(item.optInt("maxPeople")==0) "نامحدود" else item.optInt("maxPeople")} • مصرف هر نفر: ${item.optInt("usesPerPerson")} • استفاده‌کننده: ${item.optInt("peopleUsed")}",color=Cream,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
+                                    if(item.optLong("blockedUntil",0L)>System.currentTimeMillis()) {
+                                        Text("پایان مسدودسازی: ${java.text.SimpleDateFormat("yyyy/MM/dd HH:mm",java.util.Locale.getDefault()).format(java.util.Date(item.optLong("blockedUntil")))}",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=4.dp))
+                                    }
                                     if(item.optBoolean("active")) TextButton(onClick={
+                                        val minutes=rewardBlockMinutes.toIntOrNull()
+                                        val result=if(minutes==null || minutes<1) null else httpServer?.temporarilyBlockReward(item.optString("code"),minutes)
+                                        if(result?.has("success")==true) {
+                                            rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+                                            adminMessage="کد برای $minutes دقیقه مسدود شد و سپس خودکار فعال می‌شود."
+                                        } else adminMessage="مدت مسدودسازی معتبر نیست یا سرور در دسترس نیست."
+                                    }) { Text("مسدودسازی موقت",color=Color(0xFFFFC46B)) }
+                                    TextButton(onClick={
                                         val result=httpServer?.deactivateReward(item.optString("code"))
                                         if(result?.has("success")==true) {
-                                            item.put("active",false)
-                                            rewardRows=rewardRows.toList()
-                                            adminMessage="کد غیرفعال شد و دیگر قابل استفاده نیست."
+                                            rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+                                            adminMessage="کد حذف شد و از تاریخچه هم پاک شد."
                                         }
-                                    }) { Text("حذف / غیرفعال‌سازی کد",color=Color(0xFFFF8B79)) }
+                                    }) { Text("حذف دائمی از تاریخچه",color=Color(0xFFFF8B79)) }
                                 }
                             }
                         }
