@@ -837,7 +837,7 @@ class PartyXBackend(private val root: File) {
 
     fun sendDirectMessage(fromInput: String, toInput: String, textInput: String): JSONObject = synchronized(lock) {
         if(!featureEnabled("chatEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
-        val from = cleanName(fromInput); val to = cleanName(toInput); val text = textInput.trim().take(1000)
+        val from = cleanName(fromInput); val to = cleanName(toInput.removePrefix("@")); val text = textInput.trim().take(1000)
         if (from.equals(to, true)) return@synchronized JSONObject().put("error", "cannot_message_self")
         if (text.isBlank()) return@synchronized JSONObject().put("error", "message_empty")
         val accounts = state.getJSONObject("accounts")
@@ -868,7 +868,7 @@ class PartyXBackend(private val root: File) {
     }
 
     fun directMessages(usernameInput: String, otherInput: String): JSONObject = synchronized(lock) {
-        val username = cleanName(usernameInput); val other = cleanName(otherInput)
+        val username = cleanName(usernameInput); val other = cleanName(otherInput.removePrefix("@"))
         val result = JSONArray(); val all = state.getJSONArray("socialMessages")
         for (i in 0 until all.length()) {
             val item = all.optJSONObject(i) ?: continue
