@@ -1398,14 +1398,23 @@ class PartyXBackend(private val root: File) {
     }
     fun listRewards(): JSONObject = synchronized(lock) {
         val result=JSONArray(); val codes=state.getJSONObject("codes"); val keys=codes.keys()
+        val now=System.currentTimeMillis()
+        var changed=false
         while(keys.hasNext()) {
             val code=keys.next(); val reward=codes.getJSONObject(code)
+            val blockedUntil=reward.optLong("blockedUntil",0L)
+            if(blockedUntil>0L && blockedUntil<=now) {
+                reward.remove("blockedUntil")
+                reward.put("active",true)
+                changed=true
+            }
             result.put(JSONObject().put("code",code).put("coins",reward.optInt("coins")).put("active",reward.optBoolean("active",true))
                 .put("maxPeople",reward.optInt("maxPeople",0)).put("usesPerPerson",reward.optInt("usesPerPerson",1))
-                 .put("peopleUsed",reward.optJSONArray("usedBy")?.length() ?: 0)
+                .put("peopleUsed",reward.optJSONArray("usedBy")?.length() ?: 0)
                 .put("blockedUntil",reward.optLong("blockedUntil",0L))
-                .put("temporarilyBlocked",reward.optLong("blockedUntil",0L)>System.currentTimeMillis()))
+                .put("temporarilyBlocked",reward.optLong("blockedUntil",0L)>now))
         }
+        if(changed) save()
         JSONObject().put("codes",result)
     }
     fun deactivateReward(codeInput: String): JSONObject = synchronized(lock) {
