@@ -16,6 +16,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun gameConfig():JSONObject=backend.gameConfig()
     fun updateGameConfig(data:JSONObject):JSONObject=backend.updateGameConfig(data)
     fun sendOfficialSupportMessage(key:String,recipient:String,message:String):JSONObject=backend.adminSendOfficialSupportMessage(key,recipient,message)
+    fun supportInbox(key:String):JSONObject=backend.adminSupportInbox(key)
     private fun json(data:JSONObject,status:Response.IStatus=Response.Status.OK):Response=newFixedLengthResponse(status,"application/json; charset=utf-8",data.toString())
     private fun body(session:IHTTPSession):JSONObject { val files=HashMap<String,String>(); return try { session.parseBody(files); JSONObject(files["postData"]?: "{}") } catch(_:Exception){JSONObject()} }
     override fun serve(session:IHTTPSession):Response {
