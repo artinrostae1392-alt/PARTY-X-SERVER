@@ -841,7 +841,7 @@ class PartyXBackend(private val root: File) {
         if (from.equals(to, true)) return@synchronized JSONObject().put("error", "cannot_message_self")
         if (text.isBlank()) return@synchronized JSONObject().put("error", "message_empty")
         val accounts = state.getJSONObject("accounts")
-        if (!accounts.has(accountKey(to))) return@synchronized JSONObject().put("error", "user_not_found")
+        if (!accounts.has(accountKey(to)) && !to.equals("support_official", true)) return@synchronized JSONObject().put("error", "user_not_found")
         val message = JSONObject().put("id", UUID.randomUUID().toString()).put("type", "direct")
             .put("sender", from).put("recipient", to).put("text", text).put("createdAt", System.currentTimeMillis())
         state.getJSONArray("socialMessages").put(message); save()
@@ -948,6 +948,7 @@ class PartyXBackend(private val root: File) {
 
     fun searchUser(usernameInput: String): JSONObject = synchronized(lock) {
         val query = usernameInput.trim().removePrefix("@")
+        if (query.equals("support_official", true)) return@synchronized JSONObject().put("username", "support_official").put("displayName", "پشتیبانی رسمی").put("verified", true).put("supportOfficial", true)
         val account = state.getJSONObject("accounts").optJSONObject(accountKey(query))
             ?: return@synchronized JSONObject().put("error", "user_not_found")
         val name = account.optString("username")
@@ -1070,6 +1071,18 @@ class PartyXBackend(private val root: File) {
             .put("groupCode", code).put("sender", username).put("text", messageText).put("createdAt", System.currentTimeMillis())
         state.getJSONArray("socialMessages").put(message); save()
         JSONObject(message.toString())
+    }
+
+    fun adminSupportInbox(key: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val result = JSONArray()
+        val messages = state.getJSONArray("socialMessages")
+        for (i in 0 until messages.length()) {
+            val item = messages.optJSONObject(i) ?: continue
+            if (item.optString("type") == "direct" && item.optString("recipient").equals("support_official", true))
+                result.put(JSONObject(item.toString()))
+        }
+        JSONObject().put("messages", result)
     }
 
     fun adminSendOfficialSupportMessage(key: String, recipientInput: String, textInput: String): JSONObject = synchronized(lock) {
