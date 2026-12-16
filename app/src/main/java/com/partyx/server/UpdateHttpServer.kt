@@ -13,6 +13,8 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun resetLeaderboard():JSONObject=backend.resetLeaderboard()
     fun dashboardStats():JSONObject=backend.dashboardStats()
     fun allClans():JSONObject=backend.allClans()
+    fun gameConfig():JSONObject=backend.gameConfig()
+    fun updateGameConfig(data:JSONObject):JSONObject=backend.updateGameConfig(data)
     private fun json(data:JSONObject,status:Response.IStatus=Response.Status.OK):Response=newFixedLengthResponse(status,"application/json; charset=utf-8",data.toString())
     private fun body(session:IHTTPSession):JSONObject { val files=HashMap<String,String>(); return try { session.parseBody(files); JSONObject(files["postData"]?: "{}") } catch(_:Exception){JSONObject()} }
     override fun serve(session:IHTTPSession):Response {
@@ -23,6 +25,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
             val b=if(session.method==Method.POST) body(session) else JSONObject()
             when(session.uri) {
                 "/health" -> newFixedLengthResponse(Response.Status.OK,"text/plain; charset=utf-8","PARTY X game API online")
+                "/api/config" -> json(backend.gameConfig())
                 "/update/latest.json" -> { val f=File(updateDirectory,"latest.json"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"application/json","{\"error\":\"no_release\"}") else newFixedLengthResponse(Response.Status.OK,"application/json; charset=utf-8",f.readText(Charsets.UTF_8)) }
                 "/update/latest.apk" -> { val f=File(updateDirectory,"latest.apk"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","No APK published") else newChunkedResponse(Response.Status.OK,"application/vnd.android.package-archive",f.inputStream()) }
                 "/api/admin/key" -> if(session.remoteIpAddress!="127.0.0.1" && session.remoteIpAddress!="0:0:0:0:0:0:0:1") json(JSONObject().put("error","local_only"),Response.Status.FORBIDDEN) else json(JSONObject().put("adminKey",backend.adminKeyFile.readText().trim()))
@@ -43,6 +46,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/profile" -> json(backend.profile(username))
                         "/api/presence/heartbeat" -> json(backend.heartbeat(username))
                         "/api/leaderboard" -> json(backend.leaderboard())
+                        "/api/admin/config" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.updateGameConfig(b))
                         "/api/admin/dashboard" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.dashboardStats())
                         "/api/admin/clans" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.allClans())
                         "/api/shop" -> json(backend.shop())
