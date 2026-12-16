@@ -74,7 +74,15 @@ class PartyXBackend(private val root: File) {
     }
     private fun featureEnabled(key: String): Boolean = state.getJSONObject("gameConfig").optBoolean(key,true)
 
-    private fun save() { stateFile.writeText(state.toString(), Charsets.UTF_8) }
+    private fun save() {
+        val tempFile = File(stateFile.parentFile, stateFile.name + ".tmp")
+        val payload = state.toString()
+        tempFile.writeText(payload, Charsets.UTF_8)
+        if (!tempFile.renameTo(stateFile)) {
+            stateFile.writeText(payload, Charsets.UTF_8)
+            tempFile.delete()
+        }
+    }
     private fun cleanName(value: String) = value.trim().take(24).ifBlank { "Player" }
     private fun accountKey(value: String) = value.trim().lowercase()
     private fun player(name: String): JSONObject {
@@ -380,7 +388,10 @@ class PartyXBackend(private val root: File) {
         val matchKeys=matches.keys()
         while(matchKeys.hasNext()) {
             val match=matches.optJSONObject(matchKeys.next()) ?: continue
-            if(match.optString("game")!=selected || now-match.optLong("createdAt")>600_000L) continue
+            val previousState = match.optJSONObject("gameState")
+            val activeAt = match.optLong("lastActivityAt", match.optLong("createdAt"))
+            if(match.optString("game")!=selected || match.optBoolean("settled") ||
+                previousState?.optString("result").orEmpty().isNotBlank() || now-activeAt>1_800_000L) continue
             val participants=match.optJSONArray("players") ?: JSONArray()
             for(i in 0 until participants.length()) if(participants.optString(i)==username)
                 return@synchronized JSONObject(match.toString()).put("matched",true).put("waiting",false)
@@ -393,7 +404,7 @@ class PartyXBackend(private val root: File) {
         var removed=false
         for(i in players.length()-1 downTo 0) {
             val playerName=players.optString(i)
-            if(now-lastSeen.optLong(playerName,0L)>1800L) {
+            if(now-lastSeen.optLong(playerName,0L)>10_000L) {
                 players.remove(i); lastSeen.remove(playerName); removed=true
             }
         }
@@ -417,7 +428,7 @@ class PartyXBackend(private val root: File) {
                 val match=JSONObject().put("matchId",matchId).put("game",selected)
                     .put("players",JSONArray(players.toString())).put("requiredPlayers",requiredPlayers)
                     .put("minPlayers",requiredPlayers).put("maxPlayers",maxPlayers)
-                    .put("createdAt",now).put("matched",true)
+                    .put("createdAt",now).put("lastActivityAt",now).put("matched",true)
                 matches.put(matchId,match); queues.remove(selected); save()
                 return@synchronized JSONObject(match.toString()).put("waiting",false).put("countdownComplete",true)
             }
@@ -448,9 +459,13 @@ class PartyXBackend(private val root: File) {
         val match = state.getJSONObject("publicMatches").optJSONObject(matchId)
             ?: return@synchronized JSONObject().put("error", "match_not_found")
         val players = match.optJSONArray("players") ?: JSONArray()
+        if (players.length() < 2) return@synchronized JSONObject().put("error", "match_waiting_for_players")
         var member = false
         for (i in 0 until players.length()) if (players.optString(i) == username) member = true
         if (!member) return@synchronized JSONObject().put("error", "not_match_player")
+        match.put("lastActivityAt", System.currentTimeMillis())
+        val playerSeen = match.optJSONObject("playerSeen") ?: JSONObject().also { match.put("playerSeen", it) }
+        playerSeen.put(username, System.currentTimeMillis())
         val gameState = match.optJSONObject("gameState") ?: JSONObject().also { fresh ->
             val selectedGame = match.optString("game")
             if (selectedGame == "دار کلمات") {
@@ -518,6 +533,10 @@ class PartyXBackend(private val root: File) {
         var member = false
         for (i in 0 until players.length()) if (players.optString(i) == username) member = true
         if (!member) return@synchronized JSONObject().put("error", "not_match_player")
+        if (players.length() < 2) return@synchronized JSONObject().put("error", "match_waiting_for_players")
+        match.put("lastActivityAt", System.currentTimeMillis())
+        val playerSeen = match.optJSONObject("playerSeen") ?: JSONObject().also { match.put("playerSeen", it) }
+        playerSeen.put(username, System.currentTimeMillis())
         if (action.toString().length > 4000) return@synchronized JSONObject().put("error", "action_too_large")
         val game = match.optString("game")
         val current = match.optJSONObject("gameState") ?: JSONObject()
@@ -764,6 +783,7 @@ class PartyXBackend(private val root: File) {
             updated.put(JSONObject(p.toString()))
         }
         match.put("settled", true).put("winner", winner).put("finishedAt", System.currentTimeMillis())
+            .put("lastActivityAt", System.currentTimeMillis())
         save()
         JSONObject().put("success", true).put("winner", winner).put("draw", winner.isBlank()).put("profiles", updated)
     }
