@@ -370,26 +370,58 @@ class PartyXBackend(private val root: File) {
             for(i in 0 until participants.length()) if(participants.optString(i)==username)
                 return@synchronized JSONObject(match.toString()).put("matched",true).put("waiting",false)
         }
-        val oldQueue=queues.optJSONObject(selected)
-        if(oldQueue!=null && now-oldQueue.optLong("createdAt")>waitSeconds*1000L) queues.remove(selected)
-        val queue=queues.optJSONObject(selected) ?: JSONObject().put("game",selected).put("createdAt",now).put("players",JSONArray()).also { queues.put(selected,it) }
+        val queue=queues.optJSONObject(selected) ?: JSONObject()
+            .put("game",selected).put("createdAt",now).put("players",JSONArray())
+            .put("lastSeen",JSONObject()).put("readyAt",0L).also { queues.put(selected,it) }
         val players=queue.optJSONArray("players") ?: JSONArray().also { queue.put("players",it) }
+        val lastSeen=queue.optJSONObject("lastSeen") ?: JSONObject().also { queue.put("lastSeen",it) }
+        var removed=false
+        for(i in players.length()-1 downTo 0) {
+            val playerName=players.optString(i)
+            if(now-lastSeen.optLong(playerName,0L)>2500L) {
+                players.remove(i); lastSeen.remove(playerName); removed=true
+            }
+        }
+        if(removed && players.length()<requiredPlayers) {
+            queue.put("readyAt",0L)
+            queue.put("createdAt",now)
+        }
         var already=false
         for(i in 0 until players.length()) if(players.optString(i)==username) already=true
         if(!already && players.length()<requiredPlayers) players.put(username)
+        lastSeen.put(username,now)
+        var readyAt=queue.optLong("readyAt",0L)
         if(players.length()>=requiredPlayers) {
-            val matchId=UUID.randomUUID().toString()
-            val match=JSONObject().put("matchId",matchId).put("game",selected)
-                .put("players",JSONArray(players.toString())).put("requiredPlayers",requiredPlayers)
-                .put("createdAt",now).put("matched",true)
-            matches.put(matchId,match); queues.remove(selected); save()
-            return@synchronized JSONObject(match.toString()).put("waiting",false)
+            if(readyAt<=0L) {
+                readyAt=now
+                queue.put("readyAt",readyAt)
+            }
+            val remaining=(2000L-(now-readyAt)).coerceAtLeast(0L)
+            if(remaining<=0L) {
+                val matchId=UUID.randomUUID().toString()
+                val match=JSONObject().put("matchId",matchId).put("game",selected)
+                    .put("players",JSONArray(players.toString())).put("requiredPlayers",requiredPlayers)
+                    .put("createdAt",now).put("matched",true)
+                matches.put(matchId,match); queues.remove(selected); save()
+                return@synchronized JSONObject(match.toString()).put("waiting",false).put("countdownComplete",true)
+            }
+            save()
+            return@synchronized JSONObject().put("success",true).put("matched",false).put("waiting",false)
+                .put("countdown",true).put("countdownRemaining",kotlin.math.ceil(remaining/1000.0).toInt())
+                .put("game",selected).put("players",JSONArray(players.toString()))
+                .put("playerCount",players.length()).put("requiredPlayers",requiredPlayers)
+                .put("waitSeconds",waitSeconds)
+        } else {
+            if(readyAt>0L) {
+                queue.put("readyAt",0L)
+                queue.put("createdAt",now)
+            }
+            save()
+            return@synchronized JSONObject().put("success",true).put("matched",false).put("waiting",true)
+                .put("countdown",false).put("game",selected).put("players",JSONArray(players.toString()))
+                .put("playerCount",players.length()).put("requiredPlayers",requiredPlayers)
+                .put("waitSeconds",waitSeconds)
         }
-        save()
-        JSONObject().put("success",true).put("matched",false).put("waiting",true)
-            .put("game",selected).put("players",JSONArray(players.toString()))
-            .put("playerCount",players.length()).put("requiredPlayers",requiredPlayers)
-            .put("waitSeconds",waitSeconds)
     }
 
     fun gameState(matchIdInput: String, usernameInput: String): JSONObject = synchronized(lock) {
