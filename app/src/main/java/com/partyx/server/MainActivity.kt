@@ -43,10 +43,10 @@ import org.json.JSONObject
 import org.json.JSONArray
 
 private val Gold = Color(0xFFFFC400)
-private val Deep = Color(0xFF160D05)
-private val Panel = Color(0xFF2A190A)
-private val Cream = Color(0xFFFFF2D2)
-private val MutedColor = Color(0xFFBDA987)
+private val Deep = Color(0xFF101318)
+private val Panel = Color(0xFF1B2028)
+private val Cream = Color(0xFFF2F4F7)
+private val MutedColor = Color(0xFF9AA4B2)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -177,7 +177,7 @@ class MainActivity : ComponentActivity() {
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF211A12), Deep, Color(0xFF0D0F13)))).padding(16.dp)) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF171B22), Deep, Color(0xFF0D1015)))).padding(16.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically, modifier=Modifier.fillMaxWidth().padding(top=10.dp,bottom=18.dp)) {
                 Surface(color=Color(0xFF29232B), shape=RoundedCornerShape(16.dp), border=BorderStroke(1.dp,Gold.copy(alpha=.65f)), shadowElevation=3.dp) { Icon(Icons.Default.Dns, null, tint=Gold, modifier=Modifier.padding(12.dp).size(31.dp)) }
                 Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
@@ -764,12 +764,19 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun RowScope.ServerTile(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,color:Color,onClick:()->Unit) {
-    Surface(color=Color(0xFF211F20),shape=RoundedCornerShape(17.dp),modifier=Modifier.weight(1f).height(88.dp).clickable(onClick=onClick),border=BorderStroke(1.dp,Color.White.copy(alpha=.07f)),shadowElevation=2.dp) {
-        Row(Modifier.fillMaxSize().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
-            Surface(color=color.copy(alpha=.15f),shape=RoundedCornerShape(12.dp)) {
-                Icon(icon,null,tint=color,modifier=Modifier.padding(9.dp).size(22.dp))
+    Surface(
+        color=Color(0xFF1B2028), shape=RoundedCornerShape(18.dp),
+        modifier=Modifier.weight(1f).height(78.dp).clickable(onClick=onClick),
+        border=BorderStroke(1.dp,Color(0xFF343B46))
+    ) {
+        Row(Modifier.fillMaxSize().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
+            Surface(color=color.copy(alpha=.13f),shape=RoundedCornerShape(13.dp)) {
+                Icon(icon,null,tint=color,modifier=Modifier.padding(10.dp).size(23.dp))
             }
-            Text(title,color=Cream,fontWeight=FontWeight.SemiBold,fontSize=10.sp,modifier=Modifier.padding(start=7.dp),maxLines=2)
+            Text(title,color=Color(0xFFE9EDF2),fontWeight=FontWeight.SemiBold,fontSize=12.sp,
+                modifier=Modifier.padding(start=10.dp),maxLines=2)
+            Spacer(Modifier.weight(1f))
+            Icon(Icons.Default.ChevronLeft,null,tint=Color(0xFF737D8B),modifier=Modifier.size(18.dp))
         }
     }
 }
