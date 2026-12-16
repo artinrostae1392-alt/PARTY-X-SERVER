@@ -799,8 +799,8 @@ class PartyXBackend(private val root: File) {
                 save()
                 return@synchronized JSONObject().put("ok", true).put("caught", pendingUno)
             }
-            if (pendingUno.isNotBlank()) current.put("unoPending", "")
             if (players.optString(turnIndex) != username) return@synchronized JSONObject().put("error", "not_your_turn")
+            if (pendingUno.isNotBlank()) current.put("unoPending", "")
             val hand = hands.optJSONArray(username) ?: return@synchronized JSONObject().put("error", "hand_missing")
             val drawnBy = current.optString("drawnBy", "")
             val drawnCard = current.optString("drawnCard", "")
