@@ -69,6 +69,8 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         }
                         "/api/rooms/create" -> json(backend.createRoom(username,b.optString("game","مافیا")))
                         "/api/matchmaking/join" -> json(backend.joinPublicQueue(username,b.optString("game","مافیا"),b.optInt("requiredPlayers",2)))
+                        "/api/game/state" -> { val r=backend.gameState(b.optString("matchId"),username); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/game/action" -> { val r=backend.gameAction(b.optString("matchId"),username,b.optJSONObject("action") ?: JSONObject()); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/rooms/public/join" -> json(backend.joinPublicQueue(username,b.optString("game","مافیا"),b.optInt("requiredPlayers",2)))
                         "/api/rooms/join" -> { val r=backend.joinRoom(b.optString("code"),username); json(r,if(r.has("error")) Response.Status.NOT_FOUND else Response.Status.OK) }
                         "/api/match/result" -> json(backend.matchResult(username,b.optBoolean("won"),b.optBoolean("privateMatch")))
