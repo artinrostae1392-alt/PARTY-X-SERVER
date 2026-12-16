@@ -401,11 +401,25 @@ class PartyXBackend(private val root: File) {
         var member = false
         for (i in 0 until players.length()) if (players.optString(i) == username) member = true
         if (!member) return@synchronized JSONObject().put("error", "not_match_player")
-        val gameState = match.optJSONObject("gameState") ?: JSONObject()
-            .put("board", JSONArray().also { board -> repeat(if (match.optString("game") == "چهار در یک خط") 42 else 9) { board.put("") } })
-            .put("turn", "X").put("result", "").put("events", JSONArray()).also { match.put("gameState", it); save() }
-        JSONObject(gameState.toString()).put("matchId", matchId).put("game", match.optString("game"))
+        val gameState = match.optJSONObject("gameState") ?: JSONObject().also { fresh ->
+            val selectedGame = match.optString("game")
+            if (selectedGame == "دار کلمات") {
+                val words = listOf("سیاره", "باران", "کتاب", "پنجره", "مدرسه", "دریا", "پرنده", "دوچرخه")
+                val word = words[Random.nextInt(words.size)]
+                fresh.put("word", word).put("masked", "□".repeat(word.length))
+                    .put("usedLetters", JSONArray()).put("attemptsLeft", 6).put("winner", "")
+            } else {
+                fresh.put("board", JSONArray().also { board -> repeat(if (selectedGame == "چهار در یک خط") 42 else 9) { board.put("") } })
+                    .put("turn", "X")
+            }
+            fresh.put("result", "").put("events", JSONArray())
+            match.put("gameState", fresh)
+            save()
+        }
+        val visibleState = JSONObject(gameState.toString()).put("matchId", matchId).put("game", match.optString("game"))
             .put("players", JSONArray(players.toString()))
+        if (match.optString("game") == "دار کلمات") visibleState.remove("word")
+        visibleState
     }
 
     fun gameAction(matchIdInput: String, usernameInput: String, action: JSONObject): JSONObject = synchronized(lock) {
@@ -422,6 +436,24 @@ class PartyXBackend(private val root: File) {
         val current = match.optJSONObject("gameState") ?: JSONObject()
             .put("board", JSONArray().put("").put("").put("").put("").put("").put("").put("").put("").put(""))
             .put("turn", "X").put("result", "").put("events", JSONArray()).also { match.put("gameState", it) }
+        if (game == "دار کلمات" && action.optString("type") == "guess") {
+            val word = current.optString("word")
+            if (word.isBlank() || current.optString("result").isNotEmpty())
+                return@synchronized JSONObject().put("error", "game_finished")
+            val letter = action.optString("letter").trim().take(1)
+            if (letter.isBlank()) return@synchronized JSONObject().put("error", "invalid_letter")
+            val used = current.optJSONArray("usedLetters") ?: JSONArray().also { current.put("usedLetters", it) }
+            for (i in 0 until used.length()) if (used.optString(i) == letter)
+                return@synchronized JSONObject().put("error", "letter_used")
+            used.put(letter)
+            val masked = StringBuilder(current.optString("masked"))
+            var found = false
+            for (i in word.indices) if (word.substring(i, i + 1) == letter) { masked.setCharAt(i, word[i]); found = true }
+            current.put("masked", masked.toString())
+            if (!found) current.put("attemptsLeft", (current.optInt("attemptsLeft", 6) - 1).coerceAtLeast(0))
+            if (!masked.contains("□")) current.put("result", "won").put("winner", username)
+            else if (current.optInt("attemptsLeft", 6) <= 0) current.put("result", "lost")
+        }
         if (game == "دوز" && action.optString("type") == "move") {
             val board = current.optJSONArray("board") ?: JSONArray()
             val index = action.optInt("index", -1)
@@ -469,7 +501,9 @@ class PartyXBackend(private val root: File) {
         current.put("updatedAt", System.currentTimeMillis())
         match.put("gameState", current)
         save()
-        JSONObject(current.toString()).put("success", true)
+        val response = JSONObject(current.toString()).put("success", true)
+        if (game == "دار کلمات") response.remove("word")
+        response
     }
 
     fun finishGame(matchIdInput: String, usernameInput: String): JSONObject = synchronized(lock) {
@@ -488,6 +522,7 @@ class PartyXBackend(private val root: File) {
         val winner = when (result) {
             "X" -> players.optString(0)
             "O" -> players.optString(1)
+            "won" -> gameState.optString("winner")
             else -> ""
         }
         val config = state.getJSONObject("gameConfig")
