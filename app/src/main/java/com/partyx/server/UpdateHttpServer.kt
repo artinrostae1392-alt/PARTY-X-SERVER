@@ -15,6 +15,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun allClans():JSONObject=backend.allClans()
     fun gameConfig():JSONObject=backend.gameConfig()
     fun updateGameConfig(data:JSONObject):JSONObject=backend.updateGameConfig(data)
+    fun sendOfficialSupportMessage(key:String,recipient:String,message:String):JSONObject=backend.adminSendOfficialSupportMessage(key,recipient,message)
     private fun json(data:JSONObject,status:Response.IStatus=Response.Status.OK):Response=newFixedLengthResponse(status,"application/json; charset=utf-8",data.toString())
     private fun body(session:IHTTPSession):JSONObject { val files=HashMap<String,String>(); return try { session.parseBody(files); JSONObject(files["postData"]?: "{}") } catch(_:Exception){JSONObject()} }
     override fun serve(session:IHTTPSession):Response {
@@ -45,6 +46,8 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/auth/two-factor" -> { val r=backend.setTwoFactor(token,b.optBoolean("enabled")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/auth/logout" -> json(backend.logout(token))
                         "/api/profile" -> json(backend.profile(username))
+                        "/api/profile/update" -> { val r=backend.updateProfile(token,b.optString("displayName"),b.optString("username")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/users/search" -> { val r=backend.searchUser(b.optString("username")); json(r,if(r.has("error")) Response.Status.NOT_FOUND else Response.Status.OK) }
                         "/api/presence/heartbeat" -> json(backend.heartbeat(username))
                         "/api/leaderboard" -> json(backend.leaderboard())
                         "/api/admin/config" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.updateGameConfig(b))
@@ -61,6 +64,13 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                             val r=if(session.method==Method.POST && b.has("text")) backend.sendClanMessage(id,username,b.optString("text")) else backend.clanMessages(id,username)
                             json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK)
                         }
+                        "/api/groups/create" -> { val r=backend.createGroup(username,b.optString("name"),b.optBoolean("public",true)); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/groups/list" -> json(backend.listGroups(username))
+                        "/api/groups/info" -> { val r=backend.groupInfo(b.optString("code")); json(r,if(r.has("error")) Response.Status.NOT_FOUND else Response.Status.OK) }
+                        "/api/groups/join" -> { val r=backend.joinGroup(b.optString("code"),username); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/groups/requests" -> { val r=backend.groupRequests(b.optString("code"),username); json(r,if(r.has("error")) Response.Status.FORBIDDEN else Response.Status.OK) }
+                        "/api/groups/request/decide" -> { val r=backend.decideGroupRequest(b.optString("code"),username,b.optString("username"),b.optBoolean("accept")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/groups/messages" -> { val code=b.optString("code"); val r=if(b.has("text")) backend.sendGroupMessage(code,username,b.optString("text")) else backend.groupMessages(code,username); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/chat/threads" -> json(backend.directThreads(username))
                         "/api/chat/messages" -> {
                             val other=b.optString("username")
