@@ -60,10 +60,27 @@ class MainActivity : ComponentActivity() {
     val clipboard = LocalClipboardManager.current
     val lanAddress = remember {
         try {
-            NetworkInterface.getNetworkInterfaces().toList()
-                .flatMap { it.inetAddresses.toList() }
-                .firstOrNull { !it.isLoopbackAddress && it is java.net.Inet4Address }
-                ?.hostAddress ?: "IP در دسترس نیست"
+            val interfaces = NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && !it.isLoopback }
+            val wifiFirst = interfaces.sortedBy { iface ->
+                val n = iface.name.lowercase()
+                when {
+                    n.startsWith("wlan") || n.startsWith("ap") || n.startsWith("wifi") -> 0
+                    n.startsWith("eth") -> 1
+                    n.startsWith("rmnet") || n.startsWith("ccmni") -> 3
+                    else -> 2
+                }
+            }
+            wifiFirst.flatMap { it.inetAddresses.toList() }
+                .filterIsInstance<java.net.Inet4Address>()
+                .firstOrNull { address ->
+                    !address.isLoopbackAddress && !address.isLinkLocalAddress &&
+                        (address.hostAddress.startsWith("192.168.") || address.hostAddress.startsWith("10.") || address.hostAddress.startsWith("172."))
+                }?.hostAddress
+                ?: wifiFirst.flatMap { it.inetAddresses.toList() }
+                    .filterIsInstance<java.net.Inet4Address>()
+                    .firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }?.hostAddress
+                ?: "IP در دسترس نیست"
         } catch (_: Exception) { "IP در دسترس نیست" }
     }
     var running by remember { mutableStateOf(false) }
@@ -622,6 +639,18 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },modifier=Modifier.fillMaxWidth().padding(top=14.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ثبت و انتشار نسخه",fontWeight=FontWeight.Bold) }
+                    OutlinedButton(onClick={
+                        try {
+                            val dir=File(context.filesDir,"updates")
+                            val apk=File(dir,"latest.apk")
+                            val manifest=File(dir,"latest.json")
+                            val existed=apk.exists() || manifest.exists()
+                            if(apk.exists() && !apk.delete()) error("حذف فایل APK ناموفق بود")
+                            if(manifest.exists() && !manifest.delete()) error("حذف اطلاعات انتشار ناموفق بود")
+                            publishMessage=if(existed) "انتشار نسخه حذف شد؛ بازی دیگر این آپدیت را پیشنهاد نمی‌کند." else "نسخه‌ای برای حذف منتشر نشده است."
+                            selectedApk=null
+                        } catch(e:Exception) { publishMessage="حذف انتشار ناموفق بود: " + (e.message ?: "خطای ناشناخته") }
+                    },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color(0xFFFF8A75))) { Text("حذف کامل نسخهٔ منتشرشده") }
                     if(publishMessage.isNotBlank()) Text(publishMessage,color=if(publishMessage.startsWith("نسخه")) Color(0xFF63D68A) else Color(0xFFFF9C80),fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
                     Text("نشانی دریافت در شبکه محلی: http://IP-گوشی:8787/update/latest.json",color=Cream.copy(alpha=.65f),fontSize=11.sp,modifier=Modifier.padding(top=16.dp))
                     Text("این سرویس فعلاً تا وقتی برنامه سرور باز و روشن است فعال می‌ماند. برای دسترسی اینترنتی خارج از Wi‑Fi باید تونل یا مسیر عمومی امن تنظیم شود.",color=Cream.copy(alpha=.55f),fontSize=10.sp,modifier=Modifier.padding(top=8.dp))
