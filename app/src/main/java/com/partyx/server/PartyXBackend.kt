@@ -288,6 +288,22 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true).put("profile", JSONObject(p.toString())).put("item", JSONObject(item.toString()))
     }
 
+
+    fun equipShopItem(usernameInput: String, itemId: String): JSONObject = synchronized(lock) {
+        val p = player(usernameInput)
+        val inventory = p.optJSONArray("inventory") ?: JSONArray()
+        var owned = false
+        for (i in 0 until inventory.length()) if (inventory.optString(i) == itemId) owned = true
+        if (!owned) return@synchronized JSONObject().put("error", "item_not_owned")
+        when {
+            itemId.startsWith("frame_") -> p.put("equippedFrame", itemId)
+            itemId.startsWith("badge_") -> p.put("equippedBadge", itemId)
+            else -> return@synchronized JSONObject().put("error", "item_not_equippable")
+        }
+        save()
+        JSONObject().put("success", true).put("profile", JSONObject(p.toString()))
+    }
+
     fun createRoom(name: String, game: String): JSONObject = synchronized(lock) {
         val rooms = state.getJSONObject("rooms"); var code: String
         do { code = Random.nextInt(100000,1000000).toString() } while (rooms.has(code))
