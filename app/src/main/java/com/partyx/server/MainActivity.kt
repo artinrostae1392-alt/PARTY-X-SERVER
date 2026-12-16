@@ -40,6 +40,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import org.json.JSONObject
+import org.json.JSONArray
 
 private val Gold = Color(0xFFFFC400)
 private val Deep = Color(0xFF160D05)
@@ -75,6 +76,9 @@ class MainActivity : ComponentActivity() {
     var publishMessage by remember { mutableStateOf("") }
     var rewardCode by remember { mutableStateOf("") }
     var rewardCoins by remember { mutableStateOf("100") }
+    var rewardMaxPeople by remember { mutableStateOf("0") }
+    var rewardUses by remember { mutableStateOf("1") }
+    var rewardRows by remember { mutableStateOf(listOf<JSONObject>()) }
     var adminMessage by remember { mutableStateOf("") }
     var httpServer by remember { mutableStateOf<UpdateHttpServer?>(null) }
 
@@ -121,26 +125,63 @@ class MainActivity : ComponentActivity() {
                 }
             }
             when(page) {
-                "مدیریت جوایز و لیدربورد" -> {
+                "کدهای جایزه" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        Text("مدیریت جوایز و لیدربورد", color=Gold, fontSize=22.sp, fontWeight=FontWeight.Black)
-                        Text("کد جایزه بساز و جام‌های جدول را در صورت نیاز ریست کن.", color=Cream.copy(alpha=.75f), fontSize=12.sp, modifier=Modifier.padding(top=6.dp,bottom=12.dp))
-                        OutlinedTextField(value=rewardCode,onValueChange={rewardCode=it.uppercase().take(16)},label={Text("کد دلخواه (اختیاری)")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                        OutlinedTextField(value=rewardCoins,onValueChange={rewardCoins=it.filter(Char::isDigit)},label={Text("مقدار سکه")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        Text("مدیریت کدهای جایزه",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("برای تعداد نفرات، صفر یعنی نامحدود؛ تعداد مصرف برای هر حساب جداگانه محاسبه می‌شود.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=5.dp,bottom=12.dp))
+                        OutlinedTextField(value=rewardCode,onValueChange={rewardCode=it.uppercase().filter { c -> c.isLetterOrDigit() }.take(16)},label={Text("کد دلخواه (اختیاری)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(value=rewardCoins,onValueChange={rewardCoins=it.filter(Char::isDigit)},label={Text("جایزه به سکه")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        OutlinedTextField(value=rewardMaxPeople,onValueChange={rewardMaxPeople=it.filter(Char::isDigit)},label={Text("حداکثر تعداد نفرات؛ ۰ = نامحدود")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        OutlinedTextField(value=rewardUses,onValueChange={rewardUses=it.filter(Char::isDigit)},label={Text("تعداد دفعات مصرف برای هر نفر")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
                         Button(onClick={
                             val amount=rewardCoins.toIntOrNull()
+                            val people=rewardMaxPeople.toIntOrNull()
+                            val uses=rewardUses.toIntOrNull()
                             if(!running || httpServer==null) adminMessage="ابتدا سرور را روشن کن."
-                            else if(amount==null || amount<1) adminMessage="مقدار سکه معتبر نیست."
+                            else if(amount==null || amount<1 || people==null || uses==null || uses<1) adminMessage="مقادیر واردشده معتبر نیستند."
                             else {
-                                val result=httpServer!!.createReward(amount,rewardCode)
-                                adminMessage=if(result.has("error")) "این کد قبلاً وجود دارد." else "کد ${result.optString("code")} با پاداش ${result.optInt("coins")} سکه ساخته شد."
-                                if(!result.has("error")) rewardCode=""
+                                val result=httpServer!!.createReward(amount,rewardCode,people,uses)
+                                adminMessage=if(result.has("error")) "این کد قبلاً وجود دارد." else "کد ${result.optString("code")} ساخته شد."
+                                if(!result.has("error")) { rewardCode=""; rewardRows=httpServer!!.listRewards().optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList() }
                             }
-                        },modifier=Modifier.fillMaxWidth().padding(top=10.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ساخت کد جایزه",fontWeight=FontWeight.Bold) }
+                        },modifier=Modifier.fillMaxWidth().padding(top=10.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("＋ ساخت کد جایزه",fontWeight=FontWeight.Bold) }
+                        Row(Modifier.fillMaxWidth().padding(top=18.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text("کدهای ثبت‌شده",color=Cream,fontWeight=FontWeight.Bold,fontSize=16.sp)
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick={ rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList() }) { Text("بروزرسانی",color=Gold) }
+                        }
+                        if(rewardRows.isEmpty()) Text("هنوز کدی ثبت نشده است.",color=MutedColor,fontSize=12.sp)
+                        rewardRows.forEach { item ->
+                            Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.28f)),modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Text(item.optString("code"),color=Gold,fontWeight=FontWeight.Black,fontSize=16.sp,modifier=Modifier.weight(1f))
+                                        Text(if(item.optBoolean("active")) "فعال" else "غیرفعال",color=if(item.optBoolean("active")) Color(0xFF69DDA4) else Color(0xFFFF9A83),fontSize=11.sp)
+                                    }
+                                    Text("${item.optInt("coins")} سکه • نفرات: ${if(item.optInt("maxPeople")==0) "نامحدود" else item.optInt("maxPeople")} • مصرف هر نفر: ${item.optInt("usesPerPerson")} • استفاده‌کننده: ${item.optInt("peopleUsed")}",color=Cream,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
+                                    if(item.optBoolean("active")) TextButton(onClick={
+                                        val result=httpServer?.deactivateReward(item.optString("code"))
+                                        if(result?.has("success")==true) {
+                                            item.put("active",false)
+                                            rewardRows=rewardRows.toList()
+                                            adminMessage="کد غیرفعال شد و دیگر قابل استفاده نیست."
+                                        }
+                                    }) { Text("حذف / غیرفعال‌سازی کد",color=Color(0xFFFF8B79)) }
+                                }
+                            }
+                        }
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
+                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
+                "لیدربورد" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("مدیریت لیدربورد",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("این عملیات فقط رتبه‌بندی، بردها و جام‌ها را ریست می‌کند و هیچ کد جایزه‌ای را تغییر نمی‌دهد.",color=MutedColor,fontSize=12.sp,modifier=Modifier.padding(vertical=12.dp))
                         Button(onClick={
                             if(!running || httpServer==null) adminMessage="ابتدا سرور را روشن کن."
                             else { httpServer!!.resetLeaderboard(); adminMessage="لیدربورد و تمام جام‌های بازیکنان ریست شدند." }
-                        },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF9D3027),contentColor=Color.White)) { Text("ریست لیدربورد و تمام جام‌ها") }
+                        },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF9D3027),contentColor=Color.White)) { Text("ریست لیدربورد و تمام جام‌ها") }
                         if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=12.dp))
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
@@ -239,7 +280,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(top=10.dp), horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                            ServerTile(Icons.Default.CardGiftcard,"جوایز و جام‌ها",Color(0xFF49365E)){page="مدیریت جوایز و لیدربورد"}
+                            ServerTile(Icons.Default.CardGiftcard,"کدهای جایزه",Color(0xFF49365E)){page="کدهای جایزه"}
+                            ServerTile(Icons.Default.EmojiEvents,"لیدربورد",Color(0xFF76552A)){page="لیدربورد"}
                             ServerTile(Icons.Default.Security,"بازیابی حساب",Color(0xFF294B69)){page="بازیابی حساب"}
                             ServerTile(Icons.Default.Assessment,"گزارش‌ها",Color(0xFF68502B)){page="گزارش‌ها"}
                             ServerTile(Icons.Default.Group,"مدیریت کاربران",Color(0xFF633633)){page="مدیریت کاربران"}
