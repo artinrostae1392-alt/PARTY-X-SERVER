@@ -1366,6 +1366,10 @@ class PartyXBackend(private val root: File) {
         val code=codeInput.trim().uppercase(); val codes=state.getJSONObject("codes")
         if(!codes.has(code)) return@synchronized JSONObject().put("error","invalid_code")
         val reward=codes.getJSONObject(code)
+        val now=System.currentTimeMillis()
+        val blockedUntil=reward.optLong("blockedUntil",0L)
+        if(blockedUntil>now) return@synchronized JSONObject().put("error","temporarily_blocked").put("blockedUntil",blockedUntil)
+        if(blockedUntil>0L && blockedUntil<=now) { reward.remove("blockedUntil"); reward.put("active",true); save() }
         if(!reward.optBoolean("active",true)) return@synchronized JSONObject().put("error","inactive_code")
         val used=reward.optJSONArray("usedBy") ?: JSONArray().also { reward.put("usedBy",it) }
         val username=cleanName(name)
@@ -1398,15 +1402,27 @@ class PartyXBackend(private val root: File) {
             val code=keys.next(); val reward=codes.getJSONObject(code)
             result.put(JSONObject().put("code",code).put("coins",reward.optInt("coins")).put("active",reward.optBoolean("active",true))
                 .put("maxPeople",reward.optInt("maxPeople",0)).put("usesPerPerson",reward.optInt("usesPerPerson",1))
-                .put("peopleUsed",reward.optJSONArray("usedBy")?.length() ?: 0))
+                 .put("peopleUsed",reward.optJSONArray("usedBy")?.length() ?: 0)
+                .put("blockedUntil",reward.optLong("blockedUntil",0L))
+                .put("temporarilyBlocked",reward.optLong("blockedUntil",0L)>System.currentTimeMillis()))
         }
         JSONObject().put("codes",result)
     }
     fun deactivateReward(codeInput: String): JSONObject = synchronized(lock) {
         val code=codeInput.trim().uppercase(); val codes=state.getJSONObject("codes")
-        val reward=codes.optJSONObject(code) ?: return@synchronized JSONObject().put("error","invalid_code")
-        reward.put("active",false); save()
-        JSONObject().put("success",true).put("code",code)
+        if(!codes.has(code)) return@synchronized JSONObject().put("error","invalid_code")
+        codes.remove(code)
+        save()
+        JSONObject().put("success",true).put("code",code).put("deleted",true)
+    }
+    fun temporarilyBlockReward(codeInput:String, durationMinutes:Int):JSONObject = synchronized(lock) {
+        val code=codeInput.trim().uppercase()
+        val reward=state.getJSONObject("codes").optJSONObject(code) ?: return@synchronized JSONObject().put("error","invalid_code")
+        val minutes=durationMinutes.coerceIn(1,525600)
+        val until=System.currentTimeMillis()+minutes*60_000L
+        reward.put("active",false).put("blockedUntil",until)
+        save()
+        JSONObject().put("success",true).put("code",code).put("blockedUntil",until).put("durationMinutes",minutes)
     }
     fun resetLeaderboard(): JSONObject = synchronized(lock) {
         val players=state.getJSONObject("players"); val keys=players.keys()
