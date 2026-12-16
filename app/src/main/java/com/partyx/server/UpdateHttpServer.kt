@@ -35,6 +35,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                     val token=(session.headers["authorization"]?: "").removePrefix("Bearer ").trim()
                     val username=backend.usernameForToken(token)
                     if(username==null) json(JSONObject().put("error","unauthorized"),Response.Status.UNAUTHORIZED)
+                    else if(backend.gameConfig().optBoolean("maintenanceMode",false) && session.uri !in setOf("/api/profile","/api/auth/logout","/api/config")) json(JSONObject().put("error","maintenance_mode"),Response.Status.SERVICE_UNAVAILABLE)
                     else when(session.uri) {
                         "/api/auth/password" -> { val r=backend.setPassword(token,b.optString("currentPassword"),b.optString("newPassword")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         // Account security: recovery code, two-factor and session management.
