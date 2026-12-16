@@ -84,11 +84,17 @@ class MainActivity : ComponentActivity() {
     var httpServer by remember { mutableStateOf<UpdateHttpServer?>(null) }
     var dashboard by remember { mutableStateOf<JSONObject?>(null) }
     var allClans by remember { mutableStateOf(listOf<JSONObject>()) }
+    var gameConfig by remember { mutableStateOf(JSONObject()) }
+    var configMessage by remember { mutableStateOf("") }
 
     LaunchedEffect(page, running, httpServer) {
         if(page=="انتشار نسخه") {
             val manifestFile=File(context.filesDir,"updates/latest.json")
             if(manifestFile.isFile) try { forceUpdate=JSONObject(manifestFile.readText()).optBoolean("forceUpdate",false) } catch (_:Exception) { forceUpdate=false }
+        }
+        if(page=="تنظیمات بازی" && running) {
+            gameConfig=httpServer?.gameConfig() ?: JSONObject()
+            configMessage=""
         }
         if(page=="کدهای جایزه" && running) {
             rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
@@ -216,6 +222,51 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
+                "تنظیمات بازی" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("کنترل قابلیت‌های بازی",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("تغییرات ذخیره‌شده روی سرور اعمال می‌شوند و برای قابلیت‌هایی که در سمت سرور بررسی می‌شوند، نیازی به انتشار APK جدید نیست.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
+                        if(!running || httpServer==null) {
+                            Text("برای مدیریت تنظیمات، ابتدا سرور را روشن کن.",color=Color(0xFFFF9A83),fontSize=12.sp)
+                        } else {
+                            val flags=listOf(
+                                Triple("maintenanceMode","حالت تعمیرات","عملیات اصلی بازی موقتاً متوقف می‌شود."),
+                                Triple("newAccountsEnabled","ثبت‌نام حساب جدید","امکان ساخت حساب تازه را کنترل می‌کند."),
+                                Triple("publicMatchmaking","بازی عمومی و مسابقه‌یابی","ورود به صف بازی عمومی را فعال یا غیرفعال می‌کند."),
+                                Triple("privateRooms","اتاق خصوصی","ساخت اتاق خصوصی را کنترل می‌کند."),
+                                Triple("clansEnabled","کلن‌ها","ساخت و عضویت در کلن را کنترل می‌کند."),
+                                Triple("chatEnabled","گفت‌وگوها","ارسال پیام کلن و خصوصی را کنترل می‌کند."),
+                                Triple("shopEnabled","فروشگاه","خرید آیتم با سکه را کنترل می‌کند."),
+                                Triple("rewardsEnabled","کدهای جایزه","استفاده از کدهای جایزه را کنترل می‌کند.")
+                            )
+                            flags.forEach { (key,title,description) ->
+                                Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.22f)),modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(title,color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                                            Text(description,color=MutedColor,fontSize=10.sp)
+                                        }
+                                        Switch(checked=gameConfig.optBoolean(key,true),onCheckedChange={ value -> gameConfig=JSONObject(gameConfig.toString()).put(key,value) })
+                                    }
+                                }
+                            }
+                            Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.22f)),modifier=Modifier.fillMaxWidth().padding(top=8.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text("زمان انتظار بازی عمومی",color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                                    Text("مقدار فعلی: ${gameConfig.optInt("matchWaitSeconds",20)} ثانیه",color=MutedColor,fontSize=11.sp)
+                                    Slider(value=gameConfig.optInt("matchWaitSeconds",20).toFloat(),onValueChange={ v -> gameConfig=JSONObject(gameConfig.toString()).put("matchWaitSeconds",v.toInt()) },valueRange=5f..60f,steps=10)
+                                }
+                            }
+                            Button(onClick={
+                                val result=httpServer?.updateGameConfig(gameConfig)
+                                if(result!=null && result.optBoolean("success")) { gameConfig=result; configMessage="تنظیمات با موفقیت روی سرور ذخیره شد." }
+                                else configMessage="ذخیره تنظیمات انجام نشد."
+                            },modifier=Modifier.fillMaxWidth().padding(top=12.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ذخیره تنظیمات سرور",fontWeight=FontWeight.Bold) }
+                        }
+                        if(configMessage.isNotBlank()) Text(configMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
@@ -349,6 +400,7 @@ class MainActivity : ComponentActivity() {
                             ServerTile(Icons.Default.EmojiEvents,"مدیریت لیدربورد",Color(0xFF76552A)){page="لیدربورد"}
                             ServerTile(Icons.Default.SystemUpdate,"انتشار نسخه",Color(0xFF294B69)){page="انتشار نسخه"}
                             ServerTile(Icons.Default.Analytics,"آمار و کلن‌ها",Color(0xFF28664F)){page="آمار و کلن‌ها"}
+                            ServerTile(Icons.Default.Tune,"تنظیمات بازی",Color(0xFF72502C)){page="تنظیمات بازی"}
                         }
                         Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                             DashboardInfoCard(Modifier.weight(1f),Icons.Default.Router,"درگاه سرویس","8787","سرویس محلی PARTY X") 
