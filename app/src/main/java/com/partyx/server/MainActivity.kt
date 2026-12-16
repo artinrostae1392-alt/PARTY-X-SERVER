@@ -260,6 +260,21 @@ class MainActivity : ComponentActivity() {
                                     Slider(value=gameConfig.optInt("matchWaitSeconds",20).toFloat(),onValueChange={ v -> gameConfig=JSONObject(gameConfig.toString()).put("matchWaitSeconds",v.toInt()) },valueRange=5f..60f,steps=10)
                                 }
                             }
+                            val economy=listOf(
+                                Triple("winCoins","سکه برد",0f..100f),
+                                Triple("winXp","XP برد",0f..100f),
+                                Triple("lossXp","XP باخت",0f..100f),
+                                Triple("winTrophies","جام برد",0f..20f),
+                                Triple("lossTrophies","کسر جام باخت",0f..20f)
+                            )
+                            economy.forEach { (key,title,range) ->
+                                Surface(color=Panel,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.18f)),modifier=Modifier.fillMaxWidth().padding(top=6.dp)) {
+                                    Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
+                                        Text("$title: ${gameConfig.optInt(key)}",color=Cream,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                                        Slider(value=gameConfig.optInt(key).toFloat().coerceIn(range.start,range.endInclusive),onValueChange={ v -> gameConfig=JSONObject(gameConfig.toString()).put(key,v.toInt()) },valueRange=range,steps=if(key=="winCoins" || key=="winXp" || key=="lossXp") 9 else 3)
+                                    }
+                                }
+                            }
                             Button(onClick={
                                 val result=httpServer?.updateGameConfig(gameConfig)
                                 if(result!=null && result.optBoolean("success")) { gameConfig=result; configMessage="تنظیمات با موفقیت روی سرور ذخیره شد." }
