@@ -414,6 +414,7 @@ class PartyXBackend(private val root: File) {
     }
 
     fun joinClan(codeInput: String, usernameInput: String): JSONObject = synchronized(lock) {
+        if(!featureEnabled("clansEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val code = codeInput.filter(Char::isDigit).take(6)
         val clans = state.getJSONObject("clans")
         val clan = clans.optJSONObject(code) ?: return@synchronized JSONObject().put("error", "clan_not_found")
@@ -440,6 +441,7 @@ class PartyXBackend(private val root: File) {
     }
 
     fun sendClanMessage(clanId: String, usernameInput: String, textInput: String): JSONObject = synchronized(lock) {
+        if(!featureEnabled("chatEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val username = cleanName(usernameInput); val text = textInput.trim().take(1000)
         if (text.isBlank()) return@synchronized JSONObject().put("error", "message_empty")
         val clan = state.getJSONObject("clans").optJSONObject(clanId)
@@ -452,6 +454,7 @@ class PartyXBackend(private val root: File) {
     }
 
     fun sendDirectMessage(fromInput: String, toInput: String, textInput: String): JSONObject = synchronized(lock) {
+        if(!featureEnabled("chatEnabled") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val from = cleanName(fromInput); val to = cleanName(toInput); val text = textInput.trim().take(1000)
         if (from.equals(to, true)) return@synchronized JSONObject().put("error", "cannot_message_self")
         if (text.isBlank()) return@synchronized JSONObject().put("error", "message_empty")
