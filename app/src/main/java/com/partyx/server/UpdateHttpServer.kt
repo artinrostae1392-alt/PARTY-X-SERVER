@@ -11,6 +11,8 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun listRewards():JSONObject=backend.listRewards()
     fun deactivateReward(code:String):JSONObject=backend.deactivateReward(code)
     fun resetLeaderboard():JSONObject=backend.resetLeaderboard()
+    fun dashboardStats():JSONObject=backend.dashboardStats()
+    fun allClans():JSONObject=backend.allClans()
     private fun json(data:JSONObject,status:Response.IStatus=Response.Status.OK):Response=newFixedLengthResponse(status,"application/json; charset=utf-8",data.toString())
     private fun body(session:IHTTPSession):JSONObject { val files=HashMap<String,String>(); return try { session.parseBody(files); JSONObject(files["postData"]?: "{}") } catch(_:Exception){JSONObject()} }
     override fun serve(session:IHTTPSession):Response {
@@ -39,7 +41,10 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/auth/two-factor" -> { val r=backend.setTwoFactor(token,b.optBoolean("enabled")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/auth/logout" -> json(backend.logout(token))
                         "/api/profile" -> json(backend.profile(username))
+                        "/api/presence/heartbeat" -> json(backend.heartbeat(username))
                         "/api/leaderboard" -> json(backend.leaderboard())
+                        "/api/admin/dashboard" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.dashboardStats())
+                        "/api/admin/clans" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.allClans())
                         "/api/shop" -> json(backend.shop())
                         "/api/clans/create" -> { val r=backend.createClan(b.optString("name"),username); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/clans/list" -> json(backend.listClans(username))
