@@ -41,6 +41,20 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/profile" -> json(backend.profile(username))
                         "/api/leaderboard" -> json(backend.leaderboard())
                         "/api/shop" -> json(backend.shop())
+                        "/api/clans/create" -> { val r=backend.createClan(b.optString("name"),username); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/clans/list" -> json(backend.listClans(username))
+                        "/api/clans/join" -> { val r=backend.joinClan(b.optString("code"),username); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/clans/messages" -> {
+                            val id=b.optString("clanId")
+                            val r=if(session.method==Method.POST && b.has("text")) backend.sendClanMessage(id,username,b.optString("text")) else backend.clanMessages(id,username)
+                            json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK)
+                        }
+                        "/api/chat/threads" -> json(backend.directThreads(username))
+                        "/api/chat/messages" -> {
+                            val other=b.optString("username")
+                            val r=if(b.has("text")) backend.sendDirectMessage(username,other,b.optString("text")) else backend.directMessages(username,other)
+                            json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK)
+                        }
                         "/api/rooms/create" -> json(backend.createRoom(username,b.optString("game","مافیا")))
                         "/api/rooms/public/join" -> json(backend.joinPublicQueue(username,b.optString("game","مافیا")))
                         "/api/rooms/join" -> { val r=backend.joinRoom(b.optString("code"),username); json(r,if(r.has("error")) Response.Status.NOT_FOUND else Response.Status.OK) }
