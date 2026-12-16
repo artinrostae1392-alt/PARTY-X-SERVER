@@ -700,11 +700,10 @@ class PartyXBackend(private val root: File) {
                     repeat(7) { if (deck.isNotEmpty()) hand.put(deck.removeAt(deck.lastIndex)) }
                     hands.put(players.optString(i), hand)
                 }
-                var first = deck.removeAt(deck.lastIndex)
-                while (first.substringAfter("|", "") in listOf("پرش", "برعکس", "+2", "+4", "تغییر رنگ") && deck.isNotEmpty()) {
-                    deck.add(first)
-                    first = deck.removeAt(deck.lastIndex)
+                val firstIndex = deck.indexOfFirst { card ->
+                    card.substringAfter("|", "") !in listOf("پرش", "برعکس", "+2", "+4", "تغییر رنگ")
                 }
+                val first = if (firstIndex >= 0) deck.removeAt(firstIndex) else deck.removeAt(deck.lastIndex)
                 fresh.put("hands", hands).put("drawPile", JSONArray().also { a -> deck.forEach { a.put(it) } })
                     .put("discardPile", JSONArray().put(first)).put("topCard", first)
                     .put("currentColor", first.substringBefore("|")).put("turnIndex", 0).put("direction", 1)
