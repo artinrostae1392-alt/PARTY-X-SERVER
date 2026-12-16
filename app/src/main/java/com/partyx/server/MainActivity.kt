@@ -453,13 +453,17 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth().padding(top=12.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                            ServerTile(Icons.Default.CardGiftcard,"کدهای جایزه",Color(0xFF49365E)){page="کدهای جایزه"}
-                            ServerTile(Icons.Default.EmojiEvents,"مدیریت لیدربورد",Color(0xFF76552A)){page="لیدربورد"}
-                            ServerTile(Icons.Default.SystemUpdate,"انتشار نسخه",Color(0xFF294B69)){page="انتشار نسخه"}
-                            ServerTile(Icons.Default.Analytics,"آمار و کلن‌ها",Color(0xFF28664F)){page="آمار و کلن‌ها"}
-                            ServerTile(Icons.Default.Tune,"تنظیمات بازی",Color(0xFF72502C)){page="تنظیمات بازی"}
-                            ServerTile(Icons.Default.Chat,"پشتیبانی رسمی",Color(0xFF245A9B)){page="پشتیبانی رسمی"}
+                        Column(Modifier.fillMaxWidth().padding(top=12.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                ServerTile(Icons.Default.CardGiftcard,"کدهای جایزه",Color(0xFF49365E)){page="کدهای جایزه"}
+                                ServerTile(Icons.Default.EmojiEvents,"مدیریت لیدربورد",Color(0xFF76552A)){page="لیدربورد"}
+                                ServerTile(Icons.Default.SystemUpdate,"انتشار نسخه",Color(0xFF294B69)){page="انتشار نسخه"}
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                ServerTile(Icons.Default.Analytics,"آمار و کلن‌ها",Color(0xFF28664F)){page="آمار و کلن‌ها"}
+                                ServerTile(Icons.Default.Tune,"تنظیمات بازی",Color(0xFF72502C)){page="تنظیمات بازی"}
+                                ServerTile(Icons.Default.Chat,"پشتیبانی رسمی",Color(0xFF245A9B)){page="پشتیبانی رسمی"}
+                            }
                         }
                         Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                             DashboardInfoCard(Modifier.weight(1f),Icons.Default.Router,"درگاه سرویس","8787","سرویس محلی PARTY X") 
@@ -481,10 +485,14 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun RowScope.ServerTile(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,color:Color,onClick:()->Unit) {
-    Surface(color=Color(0xFF211B24),shape=RoundedCornerShape(18.dp),modifier=Modifier.weight(1f).height(91.dp).clickable(onClick=onClick),border=BorderStroke(1.dp,color.copy(alpha=.75f)),shadowElevation=8.dp) {
-        Column(Modifier.fillMaxSize().padding(4.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-            Surface(color=color.copy(alpha=.28f),shape=RoundedCornerShape(12.dp)) { Icon(icon,null,tint=Color.White,modifier=Modifier.padding(8.dp).size(23.dp)) }
-            Text(title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=10.sp,modifier=Modifier.padding(top=5.dp),maxLines=1)
+    Surface(color=Color(0xFF211B24),shape=RoundedCornerShape(20.dp),modifier=Modifier.weight(1f).height(104.dp).clickable(onClick=onClick),border=BorderStroke(1.dp,color.copy(alpha=.82f)),shadowElevation=11.dp) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(color.copy(alpha=.22f),Color(0xFF211B24))))) {
+            Column(Modifier.fillMaxSize().padding(7.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                Surface(color=color.copy(alpha=.34f),shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,color.copy(alpha=.55f))) {
+                    Icon(icon,null,tint=Color.White,modifier=Modifier.padding(9.dp).size(25.dp))
+                }
+                Text(title,color=Color.White,fontWeight=FontWeight.Bold,fontSize=11.sp,modifier=Modifier.padding(top=7.dp),maxLines=1)
+            }
         }
     }
 }
