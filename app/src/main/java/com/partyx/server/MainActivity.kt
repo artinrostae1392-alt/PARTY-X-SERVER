@@ -279,31 +279,20 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth().padding(top=10.dp), horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(top=12.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                             ServerTile(Icons.Default.CardGiftcard,"کدهای جایزه",Color(0xFF49365E)){page="کدهای جایزه"}
-                            ServerTile(Icons.Default.EmojiEvents,"لیدربورد",Color(0xFF76552A)){page="لیدربورد"}
-                            ServerTile(Icons.Default.Security,"بازیابی حساب",Color(0xFF294B69)){page="بازیابی حساب"}
-                            ServerTile(Icons.Default.Assessment,"گزارش‌ها",Color(0xFF68502B)){page="گزارش‌ها"}
-                            ServerTile(Icons.Default.Group,"مدیریت کاربران",Color(0xFF633633)){page="مدیریت کاربران"}
+                            ServerTile(Icons.Default.EmojiEvents,"مدیریت لیدربورد",Color(0xFF76552A)){page="لیدربورد"}
+                            ServerTile(Icons.Default.SystemUpdate,"انتشار نسخه",Color(0xFF294B69)){page="انتشار نسخه"}
                         }
                         Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                             DashboardInfoCard(Modifier.weight(1f),Icons.Default.Router,"درگاه سرویس","8787","سرویس محلی PARTY X") 
                             DashboardInfoCard(Modifier.weight(1f),Icons.Default.Storage,"وضعیت داده‌ها",if(running) "در دسترس" else "متوقف","فایل‌های بازی و حساب‌ها")
                         }
-                        Row(Modifier.fillMaxWidth().padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Surface(color=Panel,shape=RoundedCornerShape(15.dp),modifier=Modifier.weight(1f),border=BorderStroke(1.dp,Gold.copy(alpha=.55f))) {
-                                Column(Modifier.padding(11.dp)) {
-                                    Row(verticalAlignment=Alignment.CenterVertically) { Icon(Icons.Default.Settings,null,tint=Gold,modifier=Modifier.size(17.dp)); Text(" تنظیمات سرور",color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp) }
-                                    TextButton(onClick={page="مدیریت امکانات"}) { Text("مدیریت امکانات  ›",color=MutedColor,fontSize=10.sp) }
-                                    TextButton(onClick={page="انتشار نسخه"}) { Text("انتشار نسخه جدید  ›",color=Gold,fontSize=10.sp) }
-                                }
-                            }
-                            Surface(color=Panel,shape=RoundedCornerShape(15.dp),modifier=Modifier.weight(1f),border=BorderStroke(1.dp,Gold.copy(alpha=.55f))) {
-                                Column(Modifier.padding(11.dp)) {
-                                    Row(verticalAlignment=Alignment.CenterVertically) { Icon(Icons.Default.Insights,null,tint=Gold,modifier=Modifier.size(17.dp)); Text(" آمار سرور",color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp) }
-                                    Text("آمار واقعی پس از اتصال داشبورد آماری نمایش داده می‌شود.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=10.dp))
-                                    Text("در حال حاضر این نسخه آمار زندهٔ کاربران را دریافت نمی‌کند.",color=MutedColor.copy(alpha=.7f),fontSize=9.sp,modifier=Modifier.padding(top=5.dp))
-                                }
+                        Surface(color=Color(0xFF171D20),shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth().padding(top=12.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.22f))) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("وضعیت قابلیت‌ها",color=Gold,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                                Text("مدیریت کد جایزه، غیرفعال‌سازی کد، ریست لیدربورد و انتشار نسخه در این نسخه فعال‌اند.",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
+                                Text("گزارش‌های زنده، مدیریت کاربران و ابزارهای مدیریتی پیشرفته هنوز پیاده‌سازی نشده‌اند و فعلاً از داشبورد حذف شده‌اند.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                             }
                         }
                         Text("PARTY X SERVER  •  مدیریت سرور بازی",color=Gold,fontSize=11.sp,modifier=Modifier.fillMaxWidth().padding(vertical=13.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
