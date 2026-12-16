@@ -86,6 +86,8 @@ class MainActivity : ComponentActivity() {
     var allClans by remember { mutableStateOf(listOf<JSONObject>()) }
     var gameConfig by remember { mutableStateOf(JSONObject()) }
     var configMessage by remember { mutableStateOf("") }
+    var supportRecipient by remember { mutableStateOf("") }
+    var supportText by remember { mutableStateOf("") }
 
     LaunchedEffect(page, running, httpServer) {
         if(page=="انتشار نسخه") {
@@ -222,6 +224,28 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
+                "پشتیبانی رسمی" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("ارسال پیام از پشتیبانی رسمی",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("پیام‌ها با هویت رسمی و نشان تأییدشده ارسال می‌شوند. برای ارسال به همه حساب‌ها، در مقصد * وارد کن.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
+                        if(!running || httpServer==null) {
+                            Text("برای ارسال پیام، ابتدا سرور را روشن کن.",color=Color(0xFFFF9A83),fontSize=12.sp)
+                        } else {
+                            OutlinedTextField(value=supportRecipient,onValueChange={supportRecipient=it.take(24)},label={Text("نام کاربری مقصد یا * برای همه")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                            OutlinedTextField(value=supportText,onValueChange={supportText=it.take(1000)},label={Text("متن پیام رسمی")},modifier=Modifier.fillMaxWidth().padding(top=8.dp),minLines=4,maxLines=6)
+                            Button(onClick={
+                                if(supportRecipient.isBlank() || supportText.isBlank()) adminMessage="مقصد و متن پیام را وارد کن."
+                                else {
+                                    val result=httpServer!!.sendOfficialSupportMessage(httpServer!!.adminKey(),supportRecipient,supportText)
+                                    adminMessage=if(result.optBoolean("success")) "پیام رسمی برای ${result.optInt("sentCount")} حساب ارسال شد." else "ارسال ناموفق: ${result.optString("error")}"
+                                    if(result.optBoolean("success")) supportText=""
+                                }
+                            },enabled=supportRecipient.isNotBlank() && supportText.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=10.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ارسال پیام رسمی",fontWeight=FontWeight.Bold) }
+                        }
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
@@ -416,6 +440,7 @@ class MainActivity : ComponentActivity() {
                             ServerTile(Icons.Default.SystemUpdate,"انتشار نسخه",Color(0xFF294B69)){page="انتشار نسخه"}
                             ServerTile(Icons.Default.Analytics,"آمار و کلن‌ها",Color(0xFF28664F)){page="آمار و کلن‌ها"}
                             ServerTile(Icons.Default.Tune,"تنظیمات بازی",Color(0xFF72502C)){page="تنظیمات بازی"}
+                            ServerTile(Icons.Default.Chat,"پشتیبانی رسمی",Color(0xFF245A9B)){page="پشتیبانی رسمی"}
                         }
                         Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                             DashboardInfoCard(Modifier.weight(1f),Icons.Default.Router,"درگاه سرویس","8787","سرویس محلی PARTY X") 
