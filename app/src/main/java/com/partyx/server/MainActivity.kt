@@ -82,6 +82,12 @@ class MainActivity : ComponentActivity() {
     var adminMessage by remember { mutableStateOf("") }
     var httpServer by remember { mutableStateOf<UpdateHttpServer?>(null) }
 
+    LaunchedEffect(page, running) {
+        if(page=="کدهای جایزه" && running) {
+            rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+        }
+    }
+
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             selectedApk = uri
