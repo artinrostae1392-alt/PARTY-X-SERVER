@@ -392,6 +392,59 @@ class PartyXBackend(private val root: File) {
             .put("waitSeconds",waitSeconds)
     }
 
+    fun gameState(matchIdInput: String, usernameInput: String): JSONObject = synchronized(lock) {
+        val matchId = matchIdInput.take(80)
+        val username = cleanName(usernameInput)
+        val match = state.getJSONObject("publicMatches").optJSONObject(matchId)
+            ?: return@synchronized JSONObject().put("error", "match_not_found")
+        val players = match.optJSONArray("players") ?: JSONArray()
+        var member = false
+        for (i in 0 until players.length()) if (players.optString(i) == username) member = true
+        if (!member) return@synchronized JSONObject().put("error", "not_match_player")
+        val gameState = match.optJSONObject("gameState") ?: JSONObject()
+            .put("board", JSONArray().put("").put("").put("").put("").put("").put("").put("").put("").put(""))
+            .put("turn", "X").put("result", "").put("events", JSONArray()).also { match.put("gameState", it); save() }
+        JSONObject(gameState.toString()).put("matchId", matchId).put("game", match.optString("game"))
+            .put("players", JSONArray(players.toString()))
+    }
+
+    fun gameAction(matchIdInput: String, usernameInput: String, action: JSONObject): JSONObject = synchronized(lock) {
+        val matchId = matchIdInput.take(80)
+        val username = cleanName(usernameInput)
+        val match = state.getJSONObject("publicMatches").optJSONObject(matchId)
+            ?: return@synchronized JSONObject().put("error", "match_not_found")
+        val players = match.optJSONArray("players") ?: JSONArray()
+        var member = false
+        for (i in 0 until players.length()) if (players.optString(i) == username) member = true
+        if (!member) return@synchronized JSONObject().put("error", "not_match_player")
+        if (action.toString().length > 4000) return@synchronized JSONObject().put("error", "action_too_large")
+        val game = match.optString("game")
+        val current = match.optJSONObject("gameState") ?: JSONObject()
+            .put("board", JSONArray().put("").put("").put("").put("").put("").put("").put("").put("").put(""))
+            .put("turn", "X").put("result", "").put("events", JSONArray()).also { match.put("gameState", it) }
+        if (game == "دوز" && action.optString("type") == "move") {
+            val board = current.optJSONArray("board") ?: JSONArray()
+            val index = action.optInt("index", -1)
+            val turn = current.optString("turn", "X")
+            if (index !in 0..8 || board.optString(index).isNotEmpty() || current.optString("result").isNotEmpty())
+                return@synchronized JSONObject().put("error", "invalid_move")
+            if (username != players.optString(if (turn == "X") 0 else 1))
+                return@synchronized JSONObject().put("error", "not_your_turn")
+            board.put(index, turn)
+            val lines = listOf(listOf(0,1,2),listOf(3,4,5),listOf(6,7,8),listOf(0,3,6),listOf(1,4,7),listOf(2,5,8),listOf(0,4,8),listOf(2,4,6))
+            val won = lines.any { line -> line.all { board.optString(it) == turn } }
+            if (won) current.put("result", turn) else if ((0 until 9).all { board.optString(it).isNotEmpty() }) current.put("result", "draw")
+            else current.put("turn", if (turn == "X") "O" else "X")
+        }
+        val events = current.optJSONArray("events") ?: JSONArray().also { current.put("events", it) }
+        events.put(JSONObject().put("player", username).put("action", JSONObject(action.toString())).put("at", System.currentTimeMillis()))
+        while (events.length() > 100) events.remove(0)
+        current.put("updatedAt", System.currentTimeMillis())
+        match.put("gameState", current)
+        save()
+        JSONObject(current.toString()).put("success", true)
+    }
+
     private fun isClanMember(clan: JSONObject, username: String): Boolean {
         val members = clan.optJSONArray("members") ?: JSONArray()
         for (i in 0 until members.length()) if (members.optString(i) == username) return true
