@@ -98,6 +98,11 @@ class MainActivity : ComponentActivity() {
     var playerSearch by remember { mutableStateOf("") }
     var recoveryCodeResult by remember { mutableStateOf("") }
     var recoveryCodeTarget by remember { mutableStateOf("") }
+    var moderationTarget by remember { mutableStateOf("") }
+    var moderationReason by remember { mutableStateOf("") }
+    var warningText by remember { mutableStateOf("") }
+    var reportRows by remember { mutableStateOf(listOf<JSONObject>()) }
+    var resetConfirm by remember { mutableStateOf("") }
 
     LaunchedEffect(page, running, httpServer) {
         if(page=="انتشار نسخه") {
@@ -110,6 +115,9 @@ class MainActivity : ComponentActivity() {
         }
         if(page=="پشتیبانی رسمی" && running) {
             supportInboxRows=httpServer?.supportInbox(httpServer!!.adminKey())?.optJSONArray("messages")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+        }
+        if(page=="گزارش‌ها" && running) {
+            reportRows=httpServer?.reports(httpServer!!.adminKey())?.optJSONArray("reports")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
         }
         if(page=="بازیکنان" && running) {
             allPlayers=httpServer?.adminPlayers()?.optJSONArray("players")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
@@ -342,6 +350,68 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
+                "گزارش‌ها" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("گزارش‌های بازیکنان",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("گزارش‌ها را بررسی کن و پس از رسیدگی، آن‌ها را مختومه کن.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(vertical=8.dp))
+                        OutlinedButton(onClick={reportRows=httpServer?.reports(httpServer!!.adminKey())?.optJSONArray("reports")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()},modifier=Modifier.fillMaxWidth()) { Text("تازه‌سازی فهرست",color=Gold) }
+                        val pending=reportRows.filter{!it.optBoolean("reviewed")}
+                        Text("گزارش‌های بررسی‌نشده: ${pending.size}",color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=8.dp))
+                        if(reportRows.isEmpty()) Text("هنوز گزارشی ثبت نشده است.",color=MutedColor)
+                        reportRows.forEach { report ->
+                            Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,(if(report.optBoolean("reviewed")) MutedColor else Color(0xFFFF9A83)).copy(alpha=.35f)),modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text("@${report.optString("reporter")} گزارش کرده: @${report.optString("target")}",color=Cream,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                                    Text(report.optString("reason"),color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
+                                    Text(if(report.optBoolean("reviewed")) "رسیدگی شده" else "در انتظار بررسی",color=if(report.optBoolean("reviewed")) Color(0xFF63DDA4) else Color(0xFFFF9A83),fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
+                                    if(!report.optBoolean("reviewed")) Button(onClick={
+                                        val result=httpServer?.resolveReport(httpServer!!.adminKey(),report.optString("id"))
+                                        if(result?.optBoolean("success")==true) reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true) else old }
+                                        adminMessage=if(result?.optBoolean("success")==true) "گزارش بررسی‌شده علامت خورد." else "ثبت رسیدگی ناموفق بود."
+                                    },modifier=Modifier.fillMaxWidth().padding(top=7.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){ Text("علامت‌گذاری به‌عنوان رسیدگی‌شده") }
+                                }
+                            }
+                        }
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp)
+                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
+                "ریست بازی" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("شروع دوبارهٔ بازی",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("دو عملیات جداگانه وجود دارد. حساب‌ها و کدهای ورود حفظ می‌شوند؛ اما اطلاعات پیشرفت و خرید طبق عملیات انتخابی پاک می‌شوند.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(vertical=10.dp))
+                        Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.3f),),modifier=Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("ریست خریدها",color=Cream,fontWeight=FontWeight.Bold)
+                                Text("موجودی آیتم‌ها و قاب‌ها و نشان‌های تجهیزشدهٔ همه بازیکنان پاک می‌شود؛ سکه، لول و بردها باقی می‌مانند.",color=MutedColor,fontSize=11.sp)
+                                Button(onClick={
+                                    if(resetConfirm!="purchases") resetConfirm="purchases"
+                                    else {
+                                        val r=httpServer?.resetPurchases(httpServer!!.adminKey())
+                                        adminMessage=if(r?.optBoolean("success")==true) "خریدهای ${r.optInt("resetPlayers")} بازیکن پاک شد." else "ریست خریدها ناموفق بود."
+                                        resetConfirm=""
+                                    }
+                                },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB87924),contentColor=Deep)){ Text(if(resetConfirm=="purchases") "برای تأیید دوباره بزن: پاک‌کردن خریدها" else "ریست خریدهای همه بازیکنان") }
+                            }
+                        }
+                        Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Color(0xFFFF6B5E).copy(alpha=.5f)),modifier=Modifier.fillMaxWidth().padding(top=10.dp)) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("ریست کامل پیشرفت بازی",color=Color(0xFFFF9A83),fontWeight=FontWeight.Bold)
+                                Text("سکه، جام، برد، باخت، XP، لول، آیتم‌ها، اتاق‌ها، مسابقه‌ها، کلن‌ها، گروه‌ها، پیام‌ها و کدهای جایزه پاک می‌شوند. حساب‌ها و اطلاعات ورود حذف نمی‌شوند.",color=MutedColor,fontSize=11.sp)
+                                Button(onClick={
+                                    if(resetConfirm!="whole") resetConfirm="whole"
+                                    else {
+                                        val r=httpServer?.resetWholeGame(httpServer!!.adminKey())
+                                        adminMessage=if(r?.optBoolean("success")==true) "بازی از ابتدا تنظیم شد؛ ${r.optInt("accountsPreserved")} حساب حفظ شدند." else "ریست کامل ناموفق بود."
+                                        resetConfirm=""
+                                    }
+                                },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF9D3027),contentColor=Color.White)){ Text(if(resetConfirm=="whole") "تأیید نهایی: ریست کامل بازی" else "شروع دوبارهٔ کل بازی") }
+                            }
+                        }
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=10.dp))
+                        TextButton(onClick={resetConfirm="";page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
                 "بازیکنان" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Text("مدیریت تمام بازیکنان",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
@@ -379,6 +449,27 @@ class MainActivity : ComponentActivity() {
                                     }
                                     Text("لول ${player.optInt("level",1)}  •  ${player.optInt("coins")} سکه  •  ${player.optInt("trophies")} جام",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=8.dp))
                                     Text("برد: ${player.optInt("wins")}  •  باخت: ${player.optInt("losses")}  •  ${if(player.optBoolean("twoFactorEnabled")) "تأیید دومرحله‌ای فعال" else "تأیید دومرحله‌ای غیرفعال"}",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=3.dp))
+                                    OutlinedTextField(value=moderationReason,onValueChange={moderationReason=it.take(240)},label={Text("دلیل بن (اختیاری)")},modifier=Modifier.fillMaxWidth().padding(top=8.dp),minLines=1,maxLines=2)
+                                    Row(Modifier.fillMaxWidth().padding(top=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick={
+                                            moderationTarget=player.optString("username")
+                                            val r=httpServer?.banPlayer(httpServer!!.adminKey(),moderationTarget,true,moderationReason)
+                                            adminMessage=if(r?.optBoolean("success")==true) "حساب @${moderationTarget} مسدود شد." else "مسدودسازی ناموفق بود."
+                                            allPlayers=httpServer?.adminPlayers()?.optJSONArray("players")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+                                        },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF9D3027))) { Text("بن کاربر") }
+                                        OutlinedButton(onClick={
+                                            moderationTarget=player.optString("username")
+                                            val r=httpServer?.banPlayer(httpServer!!.adminKey(),moderationTarget,false,"")
+                                            adminMessage=if(r?.optBoolean("success")==true) "بن کاربر برداشته شد." else "رفع بن ناموفق بود."
+                                            allPlayers=httpServer?.adminPlayers()?.optJSONArray("players")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+                                        },modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) { Text("رفع بن") }
+                                    }
+                                    OutlinedTextField(value=warningText,onValueChange={warningText=it.take(300)},label={Text("متن اخطار به بازیکن")},modifier=Modifier.fillMaxWidth().padding(top=7.dp),minLines=2,maxLines=3)
+                                    OutlinedButton(onClick={
+                                        val r=httpServer?.warnPlayer(httpServer!!.adminKey(),player.optString("username"),warningText)
+                                        adminMessage=if(r?.optBoolean("success")==true) "اخطار برای @${player.optString("username")} ثبت شد." else "ثبت اخطار ناموفق بود."
+                                        if(r?.optBoolean("success")==true) warningText=""
+                                    },enabled=warningText.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=5.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)){ Text("ارسال اخطار به بازیکن") }
                                     OutlinedButton(onClick={
                                         val result=httpServer?.regeneratePlayerRecoveryCode(httpServer!!.adminKey(),player.optString("username"))
                                         if(result?.optBoolean("success")==true) {
@@ -589,6 +680,8 @@ class MainActivity : ComponentActivity() {
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                 ServerTile(Icons.Default.People,"مدیریت بازیکنان",Color(0xFF246A61)){page="بازیکنان"}
+                                ServerTile(Icons.Default.Flag,"گزارش‌ها",Color(0xFF8A3434)){page="گزارش‌ها"}
+                                ServerTile(Icons.Default.RestartAlt,"ریست بازی",Color(0xFF70412A)){page="ریست بازی"}
                                 ServerTile(Icons.Default.CardGiftcard,"هدیه به بازیکن",Color(0xFF5B3F82)){page="هدیه به بازیکن"}
                                 Spacer(Modifier.weight(1f))
                                 Spacer(Modifier.weight(1f))
