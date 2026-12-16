@@ -575,6 +575,16 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true).put("username", username).put("coins", p.optInt("coins"))
     }
 
+    fun adminGrantGems(usernameInput: String, amountInput: Int): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        if (!state.getJSONObject("accounts").has(accountKey(username))) return@synchronized JSONObject().put("error", "user_not_found")
+        if (amountInput !in 1..100000) return@synchronized JSONObject().put("error", "invalid_amount")
+        val p = player(username)
+        p.put("gems", (p.optLong("gems") + amountInput.toLong()).coerceAtMost(2000000000L).toInt())
+        save()
+        JSONObject().put("success", true).put("username", username).put("gems", p.optInt("gems"))
+    }
+
     fun adminGrantItem(usernameInput: String, itemId: String): JSONObject = synchronized(lock) {
         val username = cleanName(usernameInput)
         if (!state.getJSONObject("accounts").has(accountKey(username))) return@synchronized JSONObject().put("error", "user_not_found")
