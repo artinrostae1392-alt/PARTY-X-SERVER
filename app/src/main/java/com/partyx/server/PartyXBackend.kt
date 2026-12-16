@@ -354,6 +354,39 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true).put("profile", JSONObject(p.toString()))
     }
 
+    fun resetProfileFrame(usernameInput: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        if (!state.getJSONObject("accounts").has(accountKey(username))) return@synchronized JSONObject().put("error", "user_not_found")
+        val p = player(username)
+        p.put("equippedFrame", "")
+        save()
+        JSONObject().put("success", true).put("profile", JSONObject(p.toString()))
+    }
+
+    fun adminGrantCoins(usernameInput: String, amountInput: Int): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        if (!state.getJSONObject("accounts").has(accountKey(username))) return@synchronized JSONObject().put("error", "user_not_found")
+        if (amountInput !in 1..1000000) return@synchronized JSONObject().put("error", "invalid_amount")
+        val p = player(username)
+        p.put("coins", (p.optInt("coins") + amountInput).coerceAtMost(2000000000))
+        save()
+        JSONObject().put("success", true).put("username", username).put("coins", p.optInt("coins"))
+    }
+
+    fun adminGrantItem(usernameInput: String, itemId: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        if (!state.getJSONObject("accounts").has(accountKey(username))) return@synchronized JSONObject().put("error", "user_not_found")
+        val item = shop().getJSONArray("items").let { items ->
+            (0 until items.length()).mapNotNull { items.optJSONObject(it) }.firstOrNull { it.optString("id") == itemId }
+        } ?: return@synchronized JSONObject().put("error", "shop_item_not_found")
+        val p = player(username)
+        val inventory = p.optJSONArray("inventory") ?: JSONArray().also { p.put("inventory", it) }
+        if ((0 until inventory.length()).any { inventory.optString(it) == itemId }) return@synchronized JSONObject().put("error", "already_owned")
+        inventory.put(itemId)
+        save()
+        JSONObject().put("success", true).put("username", username).put("item", JSONObject(item.toString()))
+    }
+
     fun createRoom(name: String, game: String): JSONObject = synchronized(lock) {
         if(!featureEnabled("privateRooms") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val rooms = state.getJSONObject("rooms"); var code: String
