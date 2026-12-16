@@ -81,8 +81,10 @@ class MainActivity : ComponentActivity() {
     var rewardRows by remember { mutableStateOf(listOf<JSONObject>()) }
     var adminMessage by remember { mutableStateOf("") }
     var httpServer by remember { mutableStateOf<UpdateHttpServer?>(null) }
+    var dashboard by remember { mutableStateOf<JSONObject?>(null) }
+    var allClans by remember { mutableStateOf(listOf<JSONObject>()) }
 
-    LaunchedEffect(page, running) {
+    LaunchedEffect(page, running, httpServer) {
         if(page=="کدهای جایزه" && running) {
             rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
         }
@@ -180,7 +182,7 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
-                "لیدربورد" -> {
+                "آمار و کلن‌ها" -> {\n                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {\n                        Text("آمار سرور و کلن‌ها",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)\n                        Text("کاربران آنلاین با ضربان اتصال ۹۰ ثانیه‌ای محاسبه می‌شوند؛ این عدد با تعداد حساب‌های ثبت‌نام‌شده فرق دارد.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))\n                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {\n                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.People,"ثبت‌نام‌شده‌ها",dashboard?.optInt("registeredUsers")?.toString() ?: "—","کل حساب‌های ساخته‌شده")\n                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Wifi,"آنلاین",dashboard?.optInt("onlineUsers")?.toString() ?: "—","فعال در ۹۰ ثانیه اخیر")\n                        }\n                        Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {\n                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Groups,"کلن‌ها",dashboard?.optInt("clanCount")?.toString() ?: "—","کل کلن‌های ساخته‌شده")\n                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.MeetingRoom,"اتاق‌ها",dashboard?.optInt("roomCount")?.toString() ?: "—","اتاق‌های ثبت‌شده")\n                        }\n                        Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.End) {\n                            TextButton(onClick={ dashboard=httpServer?.dashboardStats(); allClans=httpServer?.allClans()?.optJSONArray("clans")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList() }) { Text("به‌روزرسانی آمار",color=Gold) }\n                        }\n                        Text("کلن‌های ساخته‌شده (${allClans.size})",color=Gold,fontSize=17.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp,bottom=6.dp))\n                        if(allClans.isEmpty()) Text("هنوز کلنی ساخته نشده است.",color=MutedColor,fontSize=12.sp)\n                        allClans.forEach { clan ->\n                            Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.28f)),modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)) {\n                                Column(Modifier.padding(12.dp)) {\n                                    Row(verticalAlignment=Alignment.CenterVertically) {\n                                        Icon(Icons.Default.Shield,null,tint=Gold)\n                                        Text(clan.optString("name"),color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f).padding(start=8.dp))\n                                        Text("${clan.optInt("memberCount")} عضو",color=Gold,fontSize=11.sp)\n                                    }\n                                    Text("مالک: ${clan.optString("owner")}  •  کد دعوت: ${clan.optString("id")}",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))\n                                }\n                            }\n                        }\n                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }\n                    }\n                }\n                "لیدربورد" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Text("مدیریت لیدربورد",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
                         Text("این عملیات فقط رتبه‌بندی، بردها و جام‌ها را ریست می‌کند و هیچ کد جایزه‌ای را تغییر نمی‌دهد.",color=MutedColor,fontSize=12.sp,modifier=Modifier.padding(vertical=12.dp))
@@ -288,7 +290,7 @@ class MainActivity : ComponentActivity() {
                         Row(Modifier.fillMaxWidth().padding(top=12.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                             ServerTile(Icons.Default.CardGiftcard,"کدهای جایزه",Color(0xFF49365E)){page="کدهای جایزه"}
                             ServerTile(Icons.Default.EmojiEvents,"مدیریت لیدربورد",Color(0xFF76552A)){page="لیدربورد"}
-                            ServerTile(Icons.Default.SystemUpdate,"انتشار نسخه",Color(0xFF294B69)){page="انتشار نسخه"}
+                            ServerTile(Icons.Default.SystemUpdate,"انتشار نسخه",Color(0xFF294B69)){page="انتشار نسخه"}\n                            ServerTile(Icons.Default.Analytics,"آمار و کلن‌ها",Color(0xFF28664F)){page="آمار و کلن‌ها"}
                         }
                         Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                             DashboardInfoCard(Modifier.weight(1f),Icons.Default.Router,"درگاه سرویس","8787","سرویس محلی PARTY X") 
