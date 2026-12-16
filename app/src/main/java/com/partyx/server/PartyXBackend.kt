@@ -514,6 +514,12 @@ class PartyXBackend(private val root: File) {
         }
         val visibleState = JSONObject(gameState.toString()).put("matchId", matchId).put("game", match.optString("game"))
             .put("players", JSONArray(players.toString()))
+        val onlinePlayers = JSONArray()
+        for (i in 0 until players.length()) {
+            val playerName = players.optString(i)
+            if (System.currentTimeMillis() - playerSeen.optLong(playerName, 0L) <= 20_000L) onlinePlayers.put(playerName)
+        }
+        visibleState.put("onlinePlayers", onlinePlayers)
         if (match.optString("game") == "دار کلمات") visibleState.remove("word")
         if (match.optString("game") == "اونو") {
             val allHands = visibleState.optJSONObject("hands") ?: JSONObject()
