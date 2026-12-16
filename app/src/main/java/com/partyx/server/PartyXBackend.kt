@@ -262,9 +262,32 @@ class PartyXBackend(private val root: File) {
     }
     fun shop(): JSONObject {
         val items = JSONArray()
-        listOf(Triple("sticker_crown", "تاج طلایی", 120), Triple("sticker_dragon", "اژدهای آتشین", 180), Triple("sticker_rocket", "موشک فضایی", 100), Triple("sticker_ghost", "روح بامزه", 90), Triple("sticker_trophy", "جام افسانه‌ای", 220), Triple("sticker_unicorn", "تک‌شاخ رنگین", 160), Triple("sticker_robot", "ربات نئون", 140), Triple("sticker_diamond", "الماس درخشان", 250)).forEach { (id,n,p) -> items.put(JSONObject().put("id",id).put("name",n).put("price",p).put("type","animated_sticker")) }
+        listOf(Triple("frame_gold", "قاب طلایی پروفایل", 180), Triple("frame_neon", "قاب نئون", 240), Triple("badge_champion", "نشان قهرمان", 300), Triple("badge_veteran", "نشان بازیکن باسابقه", 150), Triple("sticker_crown", "تاج طلایی", 120), Triple("sticker_dragon", "اژدهای آتشین", 180), Triple("sticker_rocket", "موشک فضایی", 100), Triple("sticker_ghost", "روح بامزه", 90), Triple("sticker_trophy", "جام افسانه‌ای", 220), Triple("sticker_unicorn", "تک‌شاخ رنگین", 160), Triple("sticker_robot", "ربات نئون", 140), Triple("sticker_diamond", "الماس درخشان", 250)).forEach { (id,n,p) -> items.put(JSONObject().put("id",id).put("name",n).put("price",p).put("type","animated_sticker")) }
         return JSONObject().put("items", items)
     }
+
+    fun purchaseShopItem(usernameInput: String, itemId: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        val items = shop().getJSONArray("items")
+        var selected: JSONObject? = null
+        for (i in 0 until items.length()) {
+            val item = items.optJSONObject(i) ?: continue
+            if (item.optString("id") == itemId) { selected = item; break }
+        }
+        val item = selected ?: return@synchronized JSONObject().put("error", "shop_item_not_found")
+        val p = player(username)
+        val inventory = p.optJSONArray("inventory") ?: JSONArray().also { p.put("inventory", it) }
+        for (i in 0 until inventory.length()) if (inventory.optString(i) == itemId) {
+            return@synchronized JSONObject().put("error", "already_owned")
+        }
+        val price = item.optInt("price")
+        if (p.optInt("coins") < price) return@synchronized JSONObject().put("error", "not_enough_coins")
+        p.put("coins", p.optInt("coins") - price)
+        inventory.put(itemId)
+        save()
+        JSONObject().put("success", true).put("profile", JSONObject(p.toString())).put("item", JSONObject(item.toString()))
+    }
+
     fun createRoom(name: String, game: String): JSONObject = synchronized(lock) {
         val rooms = state.getJSONObject("rooms"); var code: String
         do { code = Random.nextInt(100000,1000000).toString() } while (rooms.has(code))
