@@ -178,15 +178,30 @@ class MainActivity : ComponentActivity() {
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF171B22), Deep, Color(0xFF0D1015)))).padding(16.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically, modifier=Modifier.fillMaxWidth().padding(top=10.dp,bottom=18.dp)) {
-                Surface(color=Color(0xFF29232B), shape=RoundedCornerShape(16.dp), border=BorderStroke(1.dp,Gold.copy(alpha=.65f)), shadowElevation=3.dp) { Icon(Icons.Default.Dns, null, tint=Gold, modifier=Modifier.padding(12.dp).size(31.dp)) }
-                Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
-                    Text("PARTY X SERVER", color=Color.White, fontSize=21.sp, fontWeight=FontWeight.Black)
-                    Text("مدیریت سرور بازی", color=Cream, fontSize=12.sp)
-                }
-                Column(horizontalAlignment=Alignment.End) {
-                    Row(verticalAlignment=Alignment.CenterVertically) { Box(Modifier.size(8.dp).background(if(running) Color(0xFF43D18B) else Color(0xFFFF795E), RoundedCornerShape(50))); Text(if(running) " آنلاین" else " آفلاین", color=if(running) Color(0xFF69DDA4) else Color(0xFFFF9A83), fontSize=13.sp, fontWeight=FontWeight.Bold) }
-                    Text("v1.0.0", color=Cream, fontSize=11.sp)
+            Surface(
+                color=Color(0xFF171C24),
+                shape=RoundedCornerShape(23.dp),
+                border=BorderStroke(1.dp,Gold.copy(alpha=.28f)),
+                shadowElevation=7.dp,
+                modifier=Modifier.fillMaxWidth().padding(top=7.dp,bottom=15.dp)
+            ) {
+                Row(Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF332719),Color(0xFF202630),Color(0xFF171C24)))).padding(horizontal=14.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Surface(color=Gold.copy(alpha=.15f),shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.28f))) {
+                        Icon(Icons.Default.Dns,null,tint=Gold,modifier=Modifier.padding(11.dp).size(27.dp))
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
+                        Text("PARTY X",color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Black)
+                        Text("مرکز فرماندهی سرور",color=Color(0xFFB7BEC9),fontSize=10.sp)
+                    }
+                    Column(horizontalAlignment=Alignment.End) {
+                        Surface(color=if(running) Color(0xFF173B30) else Color(0xFF482B2B),shape=RoundedCornerShape(50.dp)) {
+                            Row(Modifier.padding(horizontal=10.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Box(Modifier.size(7.dp).background(if(running) Color(0xFF58D69B) else Color(0xFFFF8B78),CircleShape))
+                                Text(if(running) "  فعال" else "  خاموش",color=if(running) Color(0xFF75E2AF) else Color(0xFFFFA18D),fontSize=11.sp,fontWeight=FontWeight.Bold)
+                            }
+                        }
+                        Text("SERVER  •  v1.0.0",color=MutedColor,fontSize=8.sp,modifier=Modifier.padding(top=5.dp))
+                    }
                 }
             }
             when(page) {
@@ -765,26 +780,33 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun RowScope.ServerTile(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,color:Color,onClick:()->Unit) {
     Surface(
-        color=Color(0xFF1B2028), shape=RoundedCornerShape(18.dp),
-        modifier=Modifier.weight(1f).height(78.dp).clickable(onClick=onClick),
-        border=BorderStroke(1.dp,Color(0xFF343B46))
+        color=Color(0xFF171C24), shape=RoundedCornerShape(20.dp),
+        modifier=Modifier.weight(1f).height(104.dp).clickable(onClick=onClick),
+        border=BorderStroke(1.dp,color.copy(alpha=.27f)),
+        shadowElevation=3.dp
     ) {
-        Row(Modifier.fillMaxSize().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-            Surface(color=color.copy(alpha=.13f),shape=RoundedCornerShape(13.dp)) {
-                Icon(icon,null,tint=color,modifier=Modifier.padding(10.dp).size(23.dp))
+        Column(Modifier.fillMaxSize().padding(12.dp),verticalArrangement=Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                Surface(color=color.copy(alpha=.15f),shape=RoundedCornerShape(13.dp)) {
+                    Icon(icon,null,tint=color,modifier=Modifier.padding(10.dp).size(22.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(Icons.Default.ArrowOutward,null,tint=Color(0xFF758092),modifier=Modifier.size(15.dp))
             }
-            Text(title,color=Color(0xFFE9EDF2),fontWeight=FontWeight.SemiBold,fontSize=12.sp,
-                modifier=Modifier.padding(start=10.dp),maxLines=2)
-            Spacer(Modifier.weight(1f))
-            Icon(Icons.Default.ChevronLeft,null,tint=Color(0xFF737D8B),modifier=Modifier.size(18.dp))
+            Text(title,color=Color(0xFFF0F2F5),fontWeight=FontWeight.Bold,fontSize=12.sp,maxLines=2)
         }
     }
 }
 @Composable private fun DashboardInfoCard(modifier:Modifier,icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,value:String,subtitle:String) {
-    Surface(color=Color(0xFF211B24),shape=RoundedCornerShape(18.dp),modifier=modifier,border=BorderStroke(1.dp,Gold.copy(alpha=.35f)),shadowElevation=6.dp) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment=Alignment.CenterVertically) { Icon(icon,null,tint=Gold,modifier=Modifier.size(18.dp)); Text("  $title",color=Cream,fontWeight=FontWeight.Bold,fontSize=11.sp) }
-            Text(value,color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Black,modifier=Modifier.padding(top=9.dp))
+    Surface(color=Color(0xFF171C24),shape=RoundedCornerShape(19.dp),modifier=modifier,border=BorderStroke(1.dp,Gold.copy(alpha=.25f)),shadowElevation=4.dp) {
+        Column(Modifier.padding(13.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Surface(color=Gold.copy(alpha=.13f),shape=RoundedCornerShape(9.dp)) {
+                    Icon(icon,null,tint=Gold,modifier=Modifier.padding(6.dp).size(16.dp))
+                }
+                Text("  $title",color=Cream,fontWeight=FontWeight.Bold,fontSize=10.sp)
+            }
+            Text(value,color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Black,modifier=Modifier.padding(top=10.dp))
             Text(subtitle,color=MutedColor,fontSize=9.sp,modifier=Modifier.padding(top=3.dp))
         }
     }
