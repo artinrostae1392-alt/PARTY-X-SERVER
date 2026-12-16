@@ -255,7 +255,10 @@ class PartyXBackend(private val root: File) {
             val players=room.optJSONArray("players") ?: JSONArray()
             var already=false
             for(i in 0 until players.length()) if(players.optString(i)==username) already=true
-            if(already) return@synchronized JSONObject(room.toString()).put("waiting",true).put("waitSeconds",20)
+            if(already) {
+                val ready=players.length()>=2
+                return@synchronized JSONObject(room.toString()).put("waiting",!ready).put("matched",ready).put("waitSeconds",20)
+            }
             if(players.length()<2) {
                 players.put(username); room.put("matched",true); save()
                 return@synchronized JSONObject(room.toString()).put("waiting",false).put("matched",true)
