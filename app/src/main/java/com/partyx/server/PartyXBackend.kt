@@ -239,6 +239,36 @@ class PartyXBackend(private val root: File) {
         var exists=false; for(i in 0 until players.length()) if(players.optString(i)==username) exists=true
         if(!exists) players.put(username); save(); JSONObject(room.toString())
     }
+    fun joinPublicQueue(name: String, game: String): JSONObject = synchronized(lock) {
+        val username=cleanName(name); val selected=game.trim().take(40).ifBlank { "مافیا" }
+        val rooms=state.getJSONObject("rooms"); val now=System.currentTimeMillis()
+        val keys=rooms.keys(); val stale=ArrayList<String>()
+        while(keys.hasNext()) {
+            val key=keys.next(); val room=rooms.optJSONObject(key) ?: continue
+            if(room.optBoolean("public",false) && now-room.optLong("createdAt")>20000L) stale.add(key)
+        }
+        stale.forEach { rooms.remove(it) }
+        val existingKeys=rooms.keys()
+        while(existingKeys.hasNext()) {
+            val key=existingKeys.next(); val room=rooms.optJSONObject(key) ?: continue
+            if(!room.optBoolean("public",false) || room.optString("game")!=selected) continue
+            val players=room.optJSONArray("players") ?: JSONArray()
+            var already=false
+            for(i in 0 until players.length()) if(players.optString(i)==username) already=true
+            if(already) return@synchronized JSONObject(room.toString()).put("waiting",true).put("waitSeconds",20)
+            if(players.length()<2) {
+                players.put(username); room.put("matched",true); save()
+                return@synchronized JSONObject(room.toString()).put("waiting",false).put("matched",true)
+            }
+        }
+        var code:String
+        do { code=Random.nextInt(100000,1000000).toString() } while(rooms.has(code))
+        val room=JSONObject().put("code",code).put("host",username).put("game",selected)
+            .put("players",JSONArray().put(username)).put("createdAt",now).put("public",true).put("matched",false)
+        rooms.put(code,room); save()
+        JSONObject(room.toString()).put("waiting",true).put("waitSeconds",20)
+    }
+
     fun matchResult(name: String, won: Boolean, isPrivate: Boolean): JSONObject = synchronized(lock) {
         val p=player(name)
         if(!isPrivate) {
