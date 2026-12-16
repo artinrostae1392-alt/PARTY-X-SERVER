@@ -344,11 +344,12 @@ class PartyXBackend(private val root: File) {
     fun joinPublicQueue(name: String, game: String): JSONObject = synchronized(lock) {
         if(!featureEnabled("publicMatchmaking") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val username=cleanName(name); val selected=game.trim().take(40).ifBlank { "مافیا" }
+        val waitSeconds=state.getJSONObject("gameConfig").optInt("matchWaitSeconds",20).coerceIn(5,60)
         val rooms=state.getJSONObject("rooms"); val now=System.currentTimeMillis()
         val keys=rooms.keys(); val stale=ArrayList<String>()
         while(keys.hasNext()) {
             val key=keys.next(); val room=rooms.optJSONObject(key) ?: continue
-            if(room.optBoolean("public",false) && now-room.optLong("createdAt")>20000L) stale.add(key)
+            if(room.optBoolean("public",false) && now-room.optLong("createdAt")>waitSeconds * 1000L) stale.add(key)
         }
         stale.forEach { rooms.remove(it) }
         val existingKeys=rooms.keys()
@@ -360,7 +361,7 @@ class PartyXBackend(private val root: File) {
             for(i in 0 until players.length()) if(players.optString(i)==username) already=true
             if(already) {
                 val ready=players.length()>=2
-                return@synchronized JSONObject(room.toString()).put("waiting",!ready).put("matched",ready).put("waitSeconds",20)
+                return@synchronized JSONObject(room.toString()).put("waiting",!ready).put("matched",ready).put("waitSeconds",waitSeconds)
             }
             if(players.length()<2) {
                 players.put(username); room.put("matched",true); save()
