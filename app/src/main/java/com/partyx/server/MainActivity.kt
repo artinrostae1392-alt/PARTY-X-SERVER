@@ -445,10 +445,12 @@ class MainActivity : ComponentActivity() {
                                             Text(player.optString("displayName"),color=Cream,fontWeight=FontWeight.Bold,fontSize=14.sp)
                                             Text("@${player.optString("username")}",color=Gold,fontSize=11.sp)
                                         }
-                                        Text(if(player.optBoolean("online")) "آنلاین" else "آفلاین",color=if(player.optBoolean("online")) Color(0xFF69DDA4) else MutedColor,fontSize=10.sp)
+                                        Text(if(player.optBoolean("banned")) "مسدود" else if(player.optBoolean("online")) "آنلاین" else "آفلاین",color=if(player.optBoolean("banned")) Color(0xFFFF766A) else if(player.optBoolean("online")) Color(0xFF69DDA4) else MutedColor,fontSize=10.sp)
                                     }
                                     Text("لول ${player.optInt("level",1)}  •  ${player.optInt("coins")} سکه  •  ${player.optInt("trophies")} جام",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=8.dp))
                                     Text("برد: ${player.optInt("wins")}  •  باخت: ${player.optInt("losses")}  •  ${if(player.optBoolean("twoFactorEnabled")) "تأیید دومرحله‌ای فعال" else "تأیید دومرحله‌ای غیرفعال"}",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=3.dp))
+                                    if(player.optBoolean("banned")) Text("دلیل بن: ${player.optString("banReason","ثبت نشده")}",color=Color(0xFFFF9A83),fontSize=10.sp)
+                                    Text("اخطارهای ثبت‌شده: ${player.optInt("warningCount")}",color=MutedColor,fontSize=10.sp)
                                     OutlinedTextField(value=moderationReason,onValueChange={moderationReason=it.take(240)},label={Text("دلیل بن (اختیاری)")},modifier=Modifier.fillMaxWidth().padding(top=8.dp),minLines=1,maxLines=2)
                                     Row(Modifier.fillMaxWidth().padding(top=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                         Button(onClick={
