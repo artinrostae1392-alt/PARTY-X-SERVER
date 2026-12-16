@@ -7,7 +7,9 @@ import java.io.File
 class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",8787) {
     private val backend=PartyXBackend(updateDirectory)
     fun adminKey(): String=backend.adminKeyFile.readText().trim()
-    fun createReward(coins:Int,code:String=""):JSONObject=backend.createReward(coins,code)
+    fun createReward(coins:Int,code:String="",maxPeople:Int=0,usesPerPerson:Int=1):JSONObject=backend.createReward(coins,code,maxPeople,usesPerPerson)
+    fun listRewards():JSONObject=backend.listRewards()
+    fun deactivateReward(code:String):JSONObject=backend.deactivateReward(code)
     fun resetLeaderboard():JSONObject=backend.resetLeaderboard()
     private fun json(data:JSONObject,status:Response.IStatus=Response.Status.OK):Response=newFixedLengthResponse(status,"application/json; charset=utf-8",data.toString())
     private fun body(session:IHTTPSession):JSONObject { val files=HashMap<String,String>(); return try { session.parseBody(files); JSONObject(files["postData"]?: "{}") } catch(_:Exception){JSONObject()} }
