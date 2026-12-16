@@ -37,6 +37,7 @@ class PartyXBackend(private val root: File) {
         if (!state.has("groups")) state.put("groups", JSONObject())
         if (!state.has("socialMessages")) state.put("socialMessages", JSONArray())
         if (!state.has("presence")) state.put("presence", JSONObject())
+        if (!state.has("reports")) state.put("reports", JSONArray())
         if (!state.has("gameConfig")) state.put("gameConfig", JSONObject()
             .put("maintenanceMode", false)
             .put("newAccountsEnabled", true)
@@ -153,6 +154,7 @@ class PartyXBackend(private val root: File) {
         val accounts = state.getJSONObject("accounts")
         val account = accounts.optJSONObject(accountKey(usernameInput))
             ?: return@synchronized JSONObject().put("error", "account_not_found")
+        if (account.optBoolean("banned", false)) return@synchronized JSONObject().put("error", "account_banned").put("banReason", account.optString("banReason"))
         if (!account.has("recoveryCodeEnc")) {
             if (account.has("passwordHash")) {
                 if (password.isEmpty()) return@synchronized JSONObject().put("error", "password_required")
@@ -191,7 +193,16 @@ class PartyXBackend(private val root: File) {
             .put("displayName", displayName).put("profile", JSONObject(p.toString()))
     }
 
-    fun usernameForToken(token: String): String? = synchronized(lock) { sessions[tokenDigest(token)] }
+    fun usernameForToken(token: String): String? = synchronized(lock) {
+        val digest = tokenDigest(token)
+        val username = sessions[digest] ?: return@synchronized null
+        val account = state.getJSONObject("accounts").optJSONObject(accountKey(username))
+        if (account == null || account.optBoolean("banned", false)) {
+            sessions.remove(digest); state.getJSONObject("sessions").remove(digest); save()
+            return@synchronized null
+        }
+        username
+    }
     fun logout(token: String): JSONObject = synchronized(lock) {
         val digest = tokenDigest(token)
         sessions.remove(digest)
@@ -294,7 +305,9 @@ class PartyXBackend(private val root: File) {
                 .put("level", stats.optInt("level", 1))
                 .put("online", seenAt > 0L && now - seenAt <= 90_000L)
                 .put("recoveryCodeConfigured", account.optString("recoveryCodeEnc").isNotBlank())
-                .put("twoFactorEnabled", account.optBoolean("twoFactorEnabled", false)))
+                .put("twoFactorEnabled", account.optBoolean("twoFactorEnabled", false))
+                .put("banned", account.optBoolean("banned", false))
+                .put("warningCount", account.optJSONArray("warnings")?.length() ?: 0))
         }
         JSONObject().put("players", result).put("total", result.length())
     }
@@ -318,6 +331,101 @@ class PartyXBackend(private val root: File) {
         save()
         JSONObject().put("success", true).put("username", account.optString("username"))
             .put("recoveryCode", code).put("sessionsRevoked", true)
+    }
+
+    fun adminBanPlayer(key: String, usernameInput: String, banned: Boolean, reasonInput: String = ""): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val username = usernameInput.trim().removePrefix("@")
+        val account = state.getJSONObject("accounts").optJSONObject(accountKey(username))
+            ?: return@synchronized JSONObject().put("error", "user_not_found")
+        account.put("banned", banned).put("banReason", if (banned) reasonInput.trim().take(240) else "")
+        if (banned) {
+            val iterator = sessions.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.value.equals(account.optString("username"), true)) {
+                    state.getJSONObject("sessions").remove(entry.key); iterator.remove()
+                }
+            }
+        }
+        save()
+        JSONObject().put("success", true).put("username", account.optString("username")).put("banned", banned)
+    }
+
+    fun adminWarnPlayer(key: String, usernameInput: String, messageInput: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val username = usernameInput.trim().removePrefix("@")
+        val account = state.getJSONObject("accounts").optJSONObject(accountKey(username))
+            ?: return@synchronized JSONObject().put("error", "user_not_found")
+        val message = messageInput.trim().take(300)
+        if (message.isBlank()) return@synchronized JSONObject().put("error", "empty_warning")
+        val warning = JSONObject().put("id", UUID.randomUUID().toString()).put("text", message).put("createdAt", System.currentTimeMillis()).put("read", false)
+        val warnings = account.optJSONArray("warnings") ?: JSONArray().also { account.put("warnings", it) }
+        warnings.put(warning); save()
+        JSONObject().put("success", true).put("username", account.optString("username")).put("warning", JSONObject(warning.toString()))
+    }
+
+    fun adminReports(key: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val result = JSONArray(); val reports = state.getJSONArray("reports")
+        for (i in reports.length()-1 downTo 0) reports.optJSONObject(i)?.let { result.put(JSONObject(it.toString())) }
+        JSONObject().put("reports", result).put("total", result.length())
+    }
+
+    fun reportPlayer(reporter: String, targetInput: String, reasonInput: String): JSONObject = synchronized(lock) {
+        val target = targetInput.trim().removePrefix("@")
+        if (target.equals(reporter, true)) return@synchronized JSONObject().put("error", "cannot_report_self")
+        if (!state.getJSONObject("accounts").has(accountKey(target))) return@synchronized JSONObject().put("error", "user_not_found")
+        val reason = reasonInput.trim().take(500)
+        if (reason.length < 5) return@synchronized JSONObject().put("error", "reason_too_short")
+        val reports = state.getJSONArray("reports")
+        val duplicate = (0 until reports.length()).mapNotNull { reports.optJSONObject(it) }.any {
+            it.optString("reporter").equals(reporter,true) && it.optString("target").equals(target,true) &&
+                !it.optBoolean("reviewed") && System.currentTimeMillis()-it.optLong("createdAt") < 300_000L
+        }
+        if (duplicate) return@synchronized JSONObject().put("error", "duplicate_report")
+        val report = JSONObject().put("id", UUID.randomUUID().toString()).put("reporter", reporter).put("target", target)
+            .put("reason", reason).put("createdAt", System.currentTimeMillis()).put("reviewed", false)
+        reports.put(report); save()
+        JSONObject().put("success", true).put("reportId", report.optString("id"))
+    }
+
+    fun adminResolveReport(key: String, reportId: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val reports = state.getJSONArray("reports")
+        for (i in 0 until reports.length()) {
+            val report = reports.optJSONObject(i) ?: continue
+            if (report.optString("id") == reportId) {
+                report.put("reviewed", true).put("reviewedAt", System.currentTimeMillis()); save()
+                return@synchronized JSONObject().put("success", true)
+            }
+        }
+        JSONObject().put("error", "report_not_found")
+    }
+
+    fun adminResetPurchases(key: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val players = state.getJSONObject("players"); val keys = players.keys(); var count = 0
+        while (keys.hasNext()) {
+            val p = players.optJSONObject(keys.next()) ?: continue
+            p.put("inventory", JSONArray()).put("equippedFrame", "").put("equippedBadge", ""); count++
+        }
+        save(); JSONObject().put("success", true).put("resetPlayers", count)
+    }
+
+    fun adminResetWholeGame(key: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val players = state.getJSONObject("players"); val keys = players.keys(); var count = 0
+        while (keys.hasNext()) {
+            val p = players.optJSONObject(keys.next()) ?: continue
+            p.put("coins", 0).put("trophies", 0).put("wins", 0).put("losses", 0).put("xp", 0).put("level", 1)
+                .put("inventory", JSONArray()).put("equippedFrame", "").put("equippedBadge", "")
+            count++
+        }
+        state.put("rooms", JSONObject()).put("publicQueues", JSONObject()).put("publicMatches", JSONObject())
+            .put("clans", JSONObject()).put("groups", JSONObject()).put("socialMessages", JSONArray()).put("codes", JSONObject())
+        save()
+        JSONObject().put("success", true).put("resetPlayers", count).put("accountsPreserved", state.getJSONObject("accounts").length())
     }
 
     fun dashboardStats(): JSONObject = synchronized(lock) {
