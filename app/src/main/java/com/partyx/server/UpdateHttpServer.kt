@@ -11,6 +11,8 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun listRewards():JSONObject=backend.listRewards()
     fun deactivateReward(code:String):JSONObject=backend.deactivateReward(code)
     fun resetLeaderboard():JSONObject=backend.resetLeaderboard()
+    fun grantCoins(username:String,amount:Int):JSONObject=backend.adminGrantCoins(username,amount)
+    fun grantItem(username:String,itemId:String):JSONObject=backend.adminGrantItem(username,itemId)
     fun dashboardStats():JSONObject=backend.dashboardStats()
     fun allClans():JSONObject=backend.allClans()
     fun gameConfig():JSONObject=backend.gameConfig()
@@ -57,6 +59,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/shop" -> json(backend.shop())
                         "/api/shop/buy" -> { val r=backend.purchaseShopItem(username,b.optString("itemId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/profile/equip" -> { val r=backend.equipShopItem(username,b.optString("itemId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/profile/frame/reset" -> { val r=backend.resetProfileFrame(username); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/clans/create" -> { val r=backend.createClan(b.optString("name"),username); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/clans/list" -> json(backend.listClans(username))
                         "/api/clans/join" -> { val r=backend.joinClan(b.optString("code"),username); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
