@@ -660,93 +660,102 @@ class MainActivity : ComponentActivity() {
                 }
                 else -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        Surface(color=Color(0xFF211B24), shape=RoundedCornerShape(24.dp), modifier=Modifier.fillMaxWidth(), border=BorderStroke(1.dp,Gold.copy(alpha=.72f)), shadowElevation=4.dp) {
-                            Box(Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF47301D),Color(0xFF211B24),Color(0xFF1A2028))))) {
-                                Row(Modifier.padding(horizontal=16.dp, vertical=19.dp), verticalAlignment=Alignment.CenterVertically) {
-                                    Surface(color=if(running) Color(0xFF1C493B) else Color(0xFF49302B),shape=RoundedCornerShape(17.dp)) {
-                                        Icon(if(running) Icons.Default.Wifi else Icons.Default.WifiOff,null,tint=if(running) Color(0xFF69DDA4) else Color(0xFFFF9A83),modifier=Modifier.padding(13.dp).size(32.dp))
+                        Surface(color=Color(0xFF1B2028),shape=RoundedCornerShape(26.dp),border=BorderStroke(1.dp,Color(0xFF343B46)),modifier=Modifier.fillMaxWidth()) {
+                            Box(Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF34291B),Color(0xFF222832),Color(0xFF1B2028))))) {
+                                Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Surface(color=if(running) Color(0xFF1D4B3A) else Color(0xFF4A302D),shape=RoundedCornerShape(15.dp)) {
+                                            Icon(if(running) Icons.Default.Dns else Icons.Default.CloudOff,null,tint=if(running) Color(0xFF67D6A0) else Color(0xFFFF9A83),modifier=Modifier.padding(12.dp).size(27.dp))
+                                        }
+                                        Column(Modifier.weight(1f).padding(horizontal=11.dp)) {
+                                            Text("PARTY X",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Black)
+                                            Text("پنل مدیریت سرور",color=Color(0xFFC5C9D0),fontSize=11.sp)
+                                        }
+                                        Surface(color=if(running) Color(0xFF1D4B3A) else Color(0xFF4A302D),shape=RoundedCornerShape(50)) {
+                                            Text(if(running) "● فعال" else "● خاموش",color=if(running) Color(0xFF76E0AD) else Color(0xFFFFA18D),fontSize=11.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(horizontal=11.dp,vertical=7.dp))
+                                        }
                                     }
-                                    Column(Modifier.weight(1f).padding(horizontal=12.dp)) {
-                                        Text(if(running) "سرور فعال است" else "سرور آمادهٔ راه‌اندازی", color=Color.White, fontSize=19.sp, fontWeight=FontWeight.Black)
-                                        Text(if(running) "سرویس محلی روی درگاه 8787 در حال اجراست" else "با روشن‌کردن کلید، سرویس محلی شروع می‌شود", color=Cream.copy(alpha=.78f), fontSize=11.sp, modifier=Modifier.padding(top=4.dp))
-                                        Text("PARTY X • SERVER CONTROL",color=Gold,fontSize=9.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp))
+                                    Text(if(running) "سرویس محلی در حال اجراست" else "سرور هنوز اجرا نشده است",color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=19.dp))
+                                    Text(if(running) "بازیکن‌ها می‌توانند از شبکهٔ متصل به این گوشی وصل شوند." else "برای فعال‌کردن بازی، کلید زیر را روشن کن.",color=Color(0xFFB8BEC8),fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
+                                    Row(Modifier.fillMaxWidth().padding(top=13.dp),verticalAlignment=Alignment.CenterVertically) {
+                                        Text("اجرای سرور",color=Color.White,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                                        Spacer(Modifier.weight(1f))
+                                        Switch(checked=running,onCheckedChange={running=it},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF27845F)))
                                     }
-                                    Switch(checked=running,onCheckedChange={running=it},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF27845F),uncheckedTrackColor=Color(0xFF594638)))
                                 }
                             }
                         }
-                        Surface(
-                            color=Color(0xFF171D20),
-                            shape=RoundedCornerShape(20.dp),
-                            modifier=Modifier.fillMaxWidth().padding(top=12.dp),
-                            border=BorderStroke(1.dp,Color(0xFF4CCB91).copy(alpha=.55f)),
-                            shadowElevation=9.dp
-                        ) {
-                            Column(Modifier.padding(14.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(top=11.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Router,"درگاه","8787","سرویس محلی")
+                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Storage,"ذخیره‌سازی",if(running) "آماده" else "متوقف","داده‌های بازی")
+                        }
+                        Surface(color=Color(0xFF1B2028),shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth().padding(top=11.dp),border=BorderStroke(1.dp,Color(0xFF343B46))) {
+                            Column(Modifier.padding(15.dp)) {
                                 Row(verticalAlignment=Alignment.CenterVertically) {
-                                    Icon(Icons.Default.Link, null, tint=Color(0xFF63DDA4), modifier=Modifier.size(22.dp))
-                                    Text("اتصال بازی به سرور", color=Color.White, fontWeight=FontWeight.Black, fontSize=15.sp, modifier=Modifier.padding(start=8.dp))
+                                    Icon(Icons.Default.Link,null,tint=Gold,modifier=Modifier.size(20.dp))
+                                    Text("آدرس اتصال",color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp,modifier=Modifier.padding(start=8.dp))
                                     Spacer(Modifier.weight(1f))
-                                    Text(if(running) "فعال" else "خاموش", color=if(running) Color(0xFF63DDA4) else Color(0xFFFF9A83), fontSize=11.sp, fontWeight=FontWeight.Bold)
+                                    Text(if(running) "آماده" else "در انتظار",color=if(running) Color(0xFF69DDA4) else Color(0xFFFFA18D),fontSize=10.sp)
                                 }
-                                Text("روی همین گوشی", color=MutedColor, fontSize=10.sp, modifier=Modifier.padding(top=10.dp))
+                                Text("همین گوشی",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=13.dp))
                                 Row(verticalAlignment=Alignment.CenterVertically) {
-                                    Text("http://127.0.0.1:8787", color=Cream, fontSize=12.sp, modifier=Modifier.weight(1f))
-                                    IconButton(onClick={ clipboard.setText(AnnotatedString("http://127.0.0.1:8787")) }) { Icon(Icons.Default.ContentCopy,null,tint=Gold) }
+                                    Text("127.0.0.1:8787",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                                    IconButton(onClick={clipboard.setText(AnnotatedString("http://127.0.0.1:8787"))}) { Icon(Icons.Default.ContentCopy,null,tint=Gold) }
                                 }
-                                Divider(color=Color.White.copy(alpha=.10f), modifier=Modifier.padding(vertical=4.dp))
-                                Text("برای گوشی‌های دیگر در همین Wi-Fi", color=MutedColor, fontSize=10.sp)
+                                Divider(color=Color.White.copy(alpha=.09f))
+                                Text("گوشی‌های دیگر در همین Wi-Fi",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=10.dp))
                                 Row(verticalAlignment=Alignment.CenterVertically) {
-                                    Text("http://$lanAddress:8787", color=Cream, fontSize=12.sp, modifier=Modifier.weight(1f))
-                                    IconButton(onClick={ clipboard.setText(AnnotatedString("http://$lanAddress:8787")) }) { Icon(Icons.Default.ContentCopy,null,tint=Gold) }
+                                    Text("$lanAddress:8787",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+                                    IconButton(onClick={clipboard.setText(AnnotatedString("http://$lanAddress:8787"))}) { Icon(Icons.Default.ContentCopy,null,tint=Gold) }
                                     IconButton(onClick={
                                         val send=Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT,"آدرس سرور PARTY X: http://$lanAddress:8787") }
                                         context.startActivity(Intent.createChooser(send,"اشتراک آدرس سرور"))
                                     }) { Icon(Icons.Default.Share,null,tint=Gold) }
                                 }
-                                Text("برای اتصال گوشی‌های دیگر، هر دو دستگاه باید به یک شبکه Wi-Fi وصل باشند و سرور روشن بماند.", color=MutedColor, fontSize=10.sp)
+                                Text("هر دو گوشی باید به یک شبکهٔ Wi-Fi متصل باشند و این برنامه باز بماند.",color=MutedColor,fontSize=10.sp)
                                 Button(onClick={
                                     val launch=context.packageManager.getLaunchIntentForPackage("com.partyx.app")
                                     if(launch!=null) context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     else adminMessage="ابتدا بازی PARTY X را روی همین گوشی نصب کن."
-                                }, modifier=Modifier.fillMaxWidth().padding(top=9.dp), colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) {
+                                },modifier=Modifier.fillMaxWidth().padding(top=13.dp),shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) {
                                     Icon(Icons.Default.SportsEsports,null,modifier=Modifier.size(18.dp))
-                                    Text("  باز کردن بازی PARTY X",fontWeight=FontWeight.Bold)
+                                    Text("  باز کردن بازی",fontWeight=FontWeight.Bold)
                                 }
                             }
                         }
-                        Column(Modifier.fillMaxWidth().padding(top=12.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                ServerTile(Icons.Default.CardGiftcard,"کدهای جایزه",Color(0xFF49365E)){page="کدهای جایزه"}
-                                ServerTile(Icons.Default.EmojiEvents,"مدیریت لیدربورد",Color(0xFF76552A)){page="لیدربورد"}
-                                ServerTile(Icons.Default.SystemUpdate,"انتشار نسخه",Color(0xFF294B69)){page="انتشار نسخه"}
+                        Row(Modifier.fillMaxWidth().padding(top=21.dp,bottom=10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text("مدیریت سرور",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Black)
+                            Spacer(Modifier.weight(1f))
+                            Text("ابزارها",color=MutedColor,fontSize=10.sp)
+                        }
+                        Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                                ServerTile(Icons.Default.People,"بازیکنان",Color(0xFF58B89A)){page="بازیکنان"}
+                                ServerTile(Icons.Default.Analytics,"آمار و کلن‌ها",Color(0xFF65A7D8)){page="آمار و کلن‌ها"}
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                ServerTile(Icons.Default.Analytics,"آمار و کلن‌ها",Color(0xFF28664F)){page="آمار و کلن‌ها"}
-                                ServerTile(Icons.Default.Tune,"تنظیمات بازی",Color(0xFF72502C)){page="تنظیمات بازی"}
-                                ServerTile(Icons.Default.Chat,"پشتیبانی رسمی",Color(0xFF245A9B)){page="پشتیبانی رسمی"}
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                                ServerTile(Icons.Default.CardGiftcard,"کدهای جایزه",Color(0xFFC49AE8)){page="کدهای جایزه"}
+                                ServerTile(Icons.Default.CardGiftcard,"هدیه به بازیکن",Color(0xFFE0B75C)){page="هدیه به بازیکن"}
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                                ServerTile(Icons.Default.People,"مدیریت بازیکنان",Color(0xFF246A61)){page="بازیکنان"}
-                                ServerTile(Icons.Default.Flag,"گزارش‌ها",Color(0xFF8A3434)){page="گزارش‌ها"}
-                                ServerTile(Icons.Default.RestartAlt,"ریست بازی",Color(0xFF70412A)){page="ریست بازی"}
-                                ServerTile(Icons.Default.CardGiftcard,"هدیه به بازیکن",Color(0xFF5B3F82)){page="هدیه به بازیکن"}
-                                Spacer(Modifier.weight(1f))
-                                Spacer(Modifier.weight(1f))
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                                ServerTile(Icons.Default.EmojiEvents,"لیدربورد",Color(0xFFE5BD65)){page="لیدربورد"}
+                                ServerTile(Icons.Default.SystemUpdate,"انتشار نسخه",Color(0xFF68A9D6)){page="انتشار نسخه"}
+                            }
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                                ServerTile(Icons.Default.Tune,"تنظیمات بازی",Color(0xFFB9A1E8)){page="تنظیمات بازی"}
+                                ServerTile(Icons.Default.Chat,"پشتیبانی رسمی",Color(0xFF72B8D8)){page="پشتیبانی رسمی"}
+                            }
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                                ServerTile(Icons.Default.Flag,"گزارش‌ها",Color(0xFFE28B7A)){page="گزارش‌ها"}
+                                ServerTile(Icons.Default.RestartAlt,"ریست بازی",Color(0xFFE0A36A)){page="ریست بازی"}
                             }
                         }
-                        Row(Modifier.fillMaxWidth().padding(top=12.dp),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Router,"درگاه سرویس","8787","سرویس محلی PARTY X") 
-                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Storage,"وضعیت داده‌ها",if(running) "در دسترس" else "متوقف","فایل‌های بازی و حساب‌ها")
-                        }
-                        Surface(color=Color(0xFF171D20),shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth().padding(top=12.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.22f))) {
-                            Column(Modifier.padding(14.dp)) {
-                                Text("وضعیت قابلیت‌ها",color=Gold,fontWeight=FontWeight.Bold,fontSize=14.sp)
-                                Text("مدیریت کد جایزه، غیرفعال‌سازی کد، ریست لیدربورد و انتشار نسخه در این نسخه فعال‌اند.",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
-                                Text("گزارش‌های زنده، مدیریت کاربران و ابزارهای مدیریتی پیشرفته هنوز پیاده‌سازی نشده‌اند و فعلاً از داشبورد حذف شده‌اند.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
+                        if(adminMessage.isNotBlank()) {
+                            Surface(color=Color(0xFF29251F),shape=RoundedCornerShape(13.dp),modifier=Modifier.fillMaxWidth().padding(top=12.dp)) {
+                                Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(12.dp))
                             }
                         }
-                        Text("PARTY X SERVER  •  مدیریت سرور بازی",color=Gold,fontSize=11.sp,modifier=Modifier.fillMaxWidth().padding(vertical=13.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        Text("PARTY X SERVER  •  کنترل و مدیریت",color=MutedColor,fontSize=10.sp,modifier=Modifier.fillMaxWidth().padding(vertical=18.dp),textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
