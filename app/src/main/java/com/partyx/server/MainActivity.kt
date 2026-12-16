@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
     var configMessage by remember { mutableStateOf("") }
     var supportRecipient by remember { mutableStateOf("") }
     var supportText by remember { mutableStateOf("") }
+    var supportInboxRows by remember { mutableStateOf(listOf<JSONObject>()) }
 
     LaunchedEffect(page, running, httpServer) {
         if(page=="انتشار نسخه") {
@@ -97,6 +98,9 @@ class MainActivity : ComponentActivity() {
         if(page=="تنظیمات بازی" && running) {
             gameConfig=httpServer?.gameConfig() ?: JSONObject()
             configMessage=""
+        }
+        if(page=="پشتیبانی رسمی" && running) {
+            supportInboxRows=httpServer?.supportInbox(httpServer!!.adminKey())?.optJSONArray("messages")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
         }
         if(page=="کدهای جایزه" && running) {
             rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
@@ -192,6 +196,21 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
+                        Row(Modifier.fillMaxWidth().padding(top=18.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text("پیام‌های دریافتی پشتیبانی",color=Gold,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                            TextButton(onClick={
+                                supportInboxRows=httpServer?.supportInbox(httpServer!!.adminKey())?.optJSONArray("messages")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+                            }) { Text("تازه‌سازی",color=Gold) }
+                        }
+                        if(supportInboxRows.isEmpty()) Text("پیام دریافتی‌ای وجود ندارد.",color=MutedColor,fontSize=11.sp)
+                        supportInboxRows.takeLast(50).reversed().forEach { message ->
+                            Surface(color=Panel,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.22f)),modifier=Modifier.fillMaxWidth().padding(vertical=4.dp).clickable { supportRecipient=message.optString("sender") }) {
+                                Column(Modifier.padding(11.dp)) {
+                                    Text("@${message.optString("sender")}  •  برای پاسخ لمس کن",color=Gold,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                                    Text(message.optString("text"),color=Cream,fontSize=12.sp,modifier=Modifier.padding(top=5.dp))
+                                }
+                            }
+                        }
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
