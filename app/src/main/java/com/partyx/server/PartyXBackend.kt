@@ -378,7 +378,7 @@ class PartyXBackend(private val root: File) {
         var removed=false
         for(i in players.length()-1 downTo 0) {
             val playerName=players.optString(i)
-            if(now-lastSeen.optLong(playerName,0L)>2500L) {
+            if(now-lastSeen.optLong(playerName,0L)>1800L) {
                 players.remove(i); lastSeen.remove(playerName); removed=true
             }
         }
