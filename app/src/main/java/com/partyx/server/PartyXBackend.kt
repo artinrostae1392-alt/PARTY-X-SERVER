@@ -262,7 +262,7 @@ class PartyXBackend(private val root: File) {
     }
     fun shop(): JSONObject {
         val items = JSONArray()
-        listOf(Triple("frame_gold", "قاب طلایی پروفایل", 180), Triple("frame_neon", "قاب نئون", 240), Triple("badge_champion", "نشان قهرمان", 300), Triple("badge_veteran", "نشان بازیکن باسابقه", 150), Triple("sticker_crown", "تاج طلایی", 120), Triple("sticker_dragon", "اژدهای آتشین", 180), Triple("sticker_rocket", "موشک فضایی", 100), Triple("sticker_ghost", "روح بامزه", 90), Triple("sticker_trophy", "جام افسانه‌ای", 220), Triple("sticker_unicorn", "تک‌شاخ رنگین", 160), Triple("sticker_robot", "ربات نئون", 140), Triple("sticker_diamond", "الماس درخشان", 250)).forEach { (id,n,p) -> items.put(JSONObject().put("id",id).put("name",n).put("price",p).put("type","animated_sticker")) }
+        listOf(Triple("frame_gold", "قاب طلایی پروفایل", 180), Triple("frame_neon", "قاب نئون", 240), Triple("badge_champion", "نشان قهرمان", 300), Triple("badge_veteran", "نشان بازیکن باسابقه", 150), Triple("sticker_crown", "تاج طلایی", 120), Triple("sticker_dragon", "اژدهای آتشین", 180), Triple("sticker_rocket", "موشک فضایی", 100), Triple("sticker_ghost", "روح بامزه", 90), Triple("sticker_trophy", "جام افسانه‌ای", 220), Triple("sticker_unicorn", "تک‌شاخ رنگین", 160), Triple("sticker_robot", "ربات نئون", 140), Triple("sticker_diamond", "الماس درخشان", 250)).forEach { (id,n,p) -> items.put(JSONObject().put("id",id).put("name",n).put("price",p).put("type", if (id.startsWith("frame_")) "profile_frame" else if (id.startsWith("badge_")) "profile_badge" else "animated_sticker")) }
         return JSONObject().put("items", items)
     }
 
