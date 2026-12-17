@@ -580,7 +580,7 @@ class MainActivity : ComponentActivity() {
                                     Text(if(report.optBoolean("gameReport")) "گزارش اصلاح ربات اسم‌وفامیل" else "@${report.optString("reporter")} گزارش کرده: @${report.optString("target")}",color=Cream,fontWeight=FontWeight.Bold,fontSize=12.sp)
                                     Text(report.optString("reason"),color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
                                     if(report.optBoolean("gameReport")) Text("پاسخ: ${report.optString("answer")}  •  موضوع: ${report.optString("field")}  •  مسابقه: ${report.optString("matchId")}",color=Gold,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
-                                    Text(if(report.optBoolean("reviewed")) "رسیدگی شده" else "در انتظار بررسی",color=if(report.optBoolean("reviewed")) Color(0xFF63DDA4) else Color(0xFFFF9A83),fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
+                                    Text(when(report.optString("decision")) { "accepted" -> "تأیید مدیر: پاسخ درست است"; "rejected" -> "تأیید مدیر: پاسخ ربات درست است"; else -> if(report.optBoolean("reviewed")) "رسیدگی شده" else "در انتظار بررسی" },color=if(report.optBoolean("reviewed")) Color(0xFF63DDA4) else Color(0xFFFF9A83),fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                                     if(!report.optBoolean("reviewed")) {
                                         if(report.optBoolean("gameReport")) {
                                             Row(Modifier.fillMaxWidth().padding(top=7.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
