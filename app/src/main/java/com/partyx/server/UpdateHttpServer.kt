@@ -26,6 +26,9 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun resetWholeGame(key:String):JSONObject=backend.adminResetWholeGame(key)
     fun allClans():JSONObject=backend.allClans()
     fun gameConfig():JSONObject=backend.gameConfig()
+    fun officialEndpoints():JSONObject=backend.officialEndpoints()
+    fun addOfficialEndpoint(key:String,value:String):JSONObject=backend.adminAddOfficialEndpoint(key,value)
+    fun removeOfficialEndpoint(key:String,value:String):JSONObject=backend.adminRemoveOfficialEndpoint(key,value)
     fun updateGameConfig(data:JSONObject):JSONObject=backend.updateGameConfig(data)
     fun sendOfficialSupportMessage(key:String,recipient:String,message:String):JSONObject=backend.adminSendOfficialSupportMessage(key,recipient,message)
     fun supportInbox(key:String):JSONObject=backend.adminSupportInbox(key)
@@ -40,6 +43,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
             when(session.uri) {
                 "/health" -> newFixedLengthResponse(Response.Status.OK,"text/plain; charset=utf-8","PARTY X game API online")
                 "/api/config" -> json(backend.gameConfig())
+                "/api/endpoints" -> json(backend.officialEndpoints())
                 "/update/latest.json" -> { val f=File(updateDirectory,"latest.json"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"application/json","{\"error\":\"no_release\"}") else newFixedLengthResponse(Response.Status.OK,"application/json; charset=utf-8",f.readText(Charsets.UTF_8)) }
                 "/update/latest.apk" -> { val f=File(updateDirectory,"latest.apk"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","No APK published") else newFixedLengthResponse(Response.Status.OK,"application/vnd.android.package-archive",f.inputStream(),f.length()) }
                 "/api/admin/key" -> if(session.remoteIpAddress!="127.0.0.1" && session.remoteIpAddress!="0:0:0:0:0:0:0:1") json(JSONObject().put("error","local_only"),Response.Status.FORBIDDEN) else json(JSONObject().put("adminKey",backend.adminKeyFile.readText().trim()))
