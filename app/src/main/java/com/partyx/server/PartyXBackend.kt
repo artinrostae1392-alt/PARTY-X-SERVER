@@ -1090,12 +1090,21 @@ class PartyXBackend(private val root: File) {
                 }
                 var winner = ""
                 var best = -1
+                var tiedForFirst = false
                 val scoreKeys = scores.keys()
                 while (scoreKeys.hasNext()) {
                     val playerName = scoreKeys.next()
                     val score = scores.optInt(playerName)
-                    if (score > best) { best = score; winner = playerName }
+                    if (score > best) {
+                        best = score
+                        winner = playerName
+                        tiedForFirst = false
+                    } else if (score == best) {
+                        tiedForFirst = true
+                    }
                 }
+                // A player wins only when their score is strictly higher than everyone else's.
+                if (tiedForFirst) winner = ""
                 current.put("scores", scores).put("winner", winner).put("result", "round_complete")
             }
         }
