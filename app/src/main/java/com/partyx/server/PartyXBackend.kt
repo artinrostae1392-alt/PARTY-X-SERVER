@@ -779,7 +779,7 @@ class PartyXBackend(private val root: File) {
                 fresh.put("board", JSONArray().also { board -> repeat(if (selectedGame == "چهار در یک خط") 42 else 9) { board.put("") } })
                     .put("turn", "X")
             }
-            fresh.put("result", "").put("events", JSONArray())
+            fresh.put("result", "").put("events", JSONArray()).put("leftPlayers", JSONObject())
             match.put("gameState", fresh)
             save()
         }
@@ -824,6 +824,34 @@ class PartyXBackend(private val root: File) {
         val current = match.optJSONObject("gameState") ?: JSONObject()
             .put("board", JSONArray().put("").put("").put("").put("").put("").put("").put("").put("").put(""))
             .put("turn", "X").put("result", "").put("events", JSONArray()).also { match.put("gameState", it) }
+        val leaveType = action.optString("type")
+        val leftPlayers = current.optJSONObject("leftPlayers") ?: JSONObject().also { current.put("leftPlayers", it) }
+        if (leaveType == "leave_match") {
+            val now = System.currentTimeMillis()
+            leftPlayers.put(username, now)
+            val allLeft = (0 until players.length()).all { leftPlayers.optLong(players.optString(it), 0L) > 0L }
+            if (allLeft) current.put("result", "abandoned")
+            match.put("gameState", current)
+            save()
+            return@synchronized JSONObject().put("success", true).put("reconnectUntil", now + 120_000L).put("opponentLeft", allLeft)
+        }
+        if (leaveType == "rejoin_match") {
+            val now = System.currentTimeMillis()
+            val ownLeftAt = leftPlayers.optLong(username, 0L)
+            if (ownLeftAt > 0L && now - ownLeftAt > 120_000L)
+                return@synchronized JSONObject().put("error", "reconnect_expired")
+            val opponentLeft = (0 until players.length()).any { i ->
+                val other = players.optString(i)
+                other != username && leftPlayers.optLong(other, 0L) > 0L
+            }
+            if (opponentLeft || current.optString("result") == "abandoned")
+                return@synchronized JSONObject().put("error", "opponent_left")
+            leftPlayers.remove(username)
+            playerSeen.put(username, now)
+            match.put("lastActivityAt", now).put("gameState", current)
+            save()
+            return@synchronized JSONObject().put("success", true).put("rejoined", true)
+        }
         if (game == "اونو") {
             if (current.optString("result").isNotEmpty()) return@synchronized JSONObject().put("error", "game_finished")
             val turnIndex = current.optInt("turnIndex", 0).coerceIn(0, players.length() - 1)
