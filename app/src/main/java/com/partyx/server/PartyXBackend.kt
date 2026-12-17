@@ -1000,6 +1000,7 @@ class PartyXBackend(private val root: File) {
                 discard.put(card)
                 current.put("topCard", card).put("currentColor", selectedColor)
                     .put("drawnBy", "").put("drawnCard", "")
+                current.remove("lastActionMessage")
                 current.put("unoPending", if (hand.length() == 1) username else "")
                 if (hand.length() == 0 && face != "+4") {
                     current.put("result", "won").put("winner", username)
@@ -1013,12 +1014,14 @@ class PartyXBackend(private val root: File) {
                             current.put("direction", reversed)
                             next = if (players.length() == 2) turnIndex
                                 else (turnIndex + reversed + players.length()) % players.length()
+                            current.put("lastActionMessage", "جهت حرکت برعکس شد؛ نوبت‌ها در جهت مخالف ادامه پیدا می‌کنند.")
                         }
                         "پرش" -> next = (next + direction + players.length()) % players.length()
                         "+2" -> {
                             val target = players.optString(next)
                             val targetHand = hands.optJSONArray(target) ?: JSONArray().also { hands.put(target, it) }
                             repeat(2) { val picked = drawOne(); if (picked.isNotBlank()) targetHand.put(picked) }
+                            current.put("lastActionMessage", "$target دو کارت برداشت و نوبتش رد شد.")
                             next = (next + direction + players.length()) % players.length()
                         }
                         "+4" -> {
