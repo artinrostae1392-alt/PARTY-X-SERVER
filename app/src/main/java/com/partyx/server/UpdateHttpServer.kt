@@ -24,6 +24,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun resolveReport(key:String,id:String,decision:String="reviewed"):JSONObject=backend.adminResolveReport(key,id,decision)
     fun resetPurchases(key:String):JSONObject=backend.adminResetPurchases(key)
     fun resetWholeGame(key:String):JSONObject=backend.adminResetWholeGame(key)
+    fun resetAllData(key:String,deleteAccounts:Boolean):JSONObject=backend.adminResetAllData(key,deleteAccounts)
     fun allClans():JSONObject=backend.allClans()
     fun gameConfig():JSONObject=backend.gameConfig()
     fun officialEndpoints():JSONObject=backend.officialEndpoints()
