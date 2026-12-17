@@ -125,6 +125,40 @@ class MainActivity : ComponentActivity() {
     var reportRows by remember { mutableStateOf(listOf<JSONObject>()) }
     var resetConfirm by remember { mutableStateOf("") }
 
+    fun queueOfflineAction(action: JSONObject) {
+        val file = File(context.filesDir, "pending-admin-actions.json")
+        val queue = try { if (file.isFile) JSONArray(file.readText()) else JSONArray() } catch (_: Exception) { JSONArray() }
+        queue.put(action)
+        file.writeText(queue.toString(), Charsets.UTF_8)
+    }
+
+    fun applyOfflineActions(server: UpdateHttpServer) {
+        val file = File(context.filesDir, "pending-admin-actions.json")
+        if (!file.isFile) return
+        val queue = try { JSONArray(file.readText()) } catch (_: Exception) { JSONArray() }
+        val failed = JSONArray()
+        for (i in 0 until queue.length()) {
+            val item = queue.optJSONObject(i) ?: continue
+            try {
+                when (item.optString("type")) {
+                    "add_endpoint" -> {
+                        val result = server.addOfficialEndpoint(server.adminKey(), item.optString("value"))
+                        if (!result.optBoolean("success")) failed.put(item)
+                    }
+                    "remove_endpoint" -> {
+                        val result = server.removeOfficialEndpoint(server.adminKey(), item.optString("value"))
+                        if (!result.optBoolean("success")) failed.put(item)
+                    }
+                    "game_config" -> {
+                        val result = server.updateGameConfig(item.optJSONObject("value") ?: JSONObject())
+                        if (!result.optBoolean("success")) failed.put(item)
+                    }
+                }
+            } catch (_: Exception) { failed.put(item) }
+        }
+        if (failed.length() == 0) file.delete() else file.writeText(failed.toString(), Charsets.UTF_8)
+    }
+
     LaunchedEffect(page, running, httpServer) {
         if(page=="انتشار نسخه") {
             val manifestFile=File(context.filesDir,"updates/latest.json")
@@ -168,6 +202,8 @@ class MainActivity : ComponentActivity() {
             try {
                 server.start()
                 httpServer = server
+                applyOfflineActions(server)
+                officialEndpointRows = server.officialEndpoints().optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: officialEndpointRows
             } catch (e: Exception) {
                 publishMessage = "شروع سرویس انتشار ناموفق بود: ${e.message ?: "خطای ناشناخته"}"
                 running = false
@@ -210,6 +246,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            if (page != "خانه") {
+                Surface(
+                    color = Color(0xFF202630),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Gold.copy(alpha = .32f)),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { page = "خانه" }.padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = "بازگشت", tint = Gold)
+                        Text("  بازگشت به داشبورد", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text(page, color = MutedColor, fontSize = 10.sp)
+                    }
+                }
+            }
             when(page) {
                 "آدرس‌های رسمی" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -217,23 +271,34 @@ class MainActivity : ComponentActivity() {
                         Text("این آدرس‌ها از طرف مدیر سرور به بازی ارسال می‌شوند و بازیکن عادی نمی‌تواند آن‌ها را حذف کند. آدرس فعال فعلی را هم می‌توانی اضافه کنی.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
                         OutlinedTextField(value=officialEndpointInput,onValueChange={officialEndpointInput=it.trim().take(200)},label={Text("آدرس رسمی سرور")},placeholder={Text("http://192.168.1.10:8787")},singleLine=true,modifier=Modifier.fillMaxWidth())
                         Button(onClick={
-                            val server=httpServer
-                            if(!running || server==null) adminMessage="ابتدا سرور را روشن کن."
-                            else {
-                                val result=server.addOfficialEndpoint(server.adminKey(),officialEndpointInput)
-                                if(result.optBoolean("success")) {
-                                    officialEndpointInput=""
-                                    officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
-                                    adminMessage="آدرس رسمی ذخیره شد و به بازی‌ها اعلام می‌شود."
-                                } else adminMessage=if(result.optString("error")=="invalid_endpoint") "آدرس معتبر نیست؛ http:// یا https:// وارد کن." else "ذخیره آدرس انجام نشد."
-                            }
+                            val value = officialEndpointInput.trim()
+                            if (value.startsWith("http://") || value.startsWith("https://")) {
+                                val server = httpServer
+                                if (server == null || !running) {
+                                    queueOfflineAction(JSONObject().put("type", "add_endpoint").put("value", value))
+                                    officialEndpointRows = (officialEndpointRows + value).distinct()
+                                    officialEndpointInput = ""
+                                    adminMessage = "آدرس در صف عملیات ذخیره شد؛ با روشن‌شدن سرور ثبت و به بازی‌ها اعلام می‌شود."
+                                } else {
+                                    val result = server.addOfficialEndpoint(server.adminKey(), value)
+                                    if (result.optBoolean("success")) {
+                                        officialEndpointInput = ""
+                                        officialEndpointRows = result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+                                        adminMessage = "آدرس رسمی ذخیره شد و به بازی‌ها اعلام می‌شود."
+                                    } else adminMessage = "ذخیره آدرس انجام نشد."
+                                }
+                            } else adminMessage = "آدرس معتبر نیست؛ http:// یا https:// وارد کن."
                         },enabled=officialEndpointInput.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) {
                             Icon(Icons.Default.Add,null); Text("  افزودن IP رسمی")
                         }
                         Button(onClick={
+                            val current="http://$lanAddress:8787"
                             val server=httpServer
-                            if(server!=null) {
-                                val current="http://$lanAddress:8787"
+                            if(server==null || !running) {
+                                queueOfflineAction(JSONObject().put("type","add_endpoint").put("value",current))
+                                officialEndpointRows=(officialEndpointRows+current).distinct()
+                                adminMessage="IP گوشی در صف ثبت قرار گرفت؛ با روشن‌شدن سرور اعمال می‌شود."
+                            } else {
                                 val result=server.addOfficialEndpoint(server.adminKey(),current)
                                 officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: officialEndpointRows
                                 adminMessage=if(result.optBoolean("success")) "آدرس شبکه محلی اضافه شد." else "افزودن آدرس انجام نشد."
@@ -257,10 +322,14 @@ class MainActivity : ComponentActivity() {
                                     }) { Icon(Icons.Default.ContentCopy,null,tint=Gold) }
                                     IconButton(onClick={
                                         val server=httpServer
-                                        if(server!=null) {
+                                        if(server==null || !running) {
+                                            queueOfflineAction(JSONObject().put("type","remove_endpoint").put("value",endpoint))
+                                            officialEndpointRows=officialEndpointRows.filterNot { it==endpoint }
+                                            adminMessage="حذف IP در صف عملیات قرار گرفت؛ با روشن‌شدن سرور انجام می‌شود."
+                                        } else {
                                             val result=server.removeOfficialEndpoint(server.adminKey(),endpoint)
                                             officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
-                                            adminMessage="آدرس رسمی حذف شد."
+                                            adminMessage=if(result.optBoolean("success")) "آدرس رسمی حذف شد." else "حذف آدرس انجام نشد."
                                         }
                                     }) { Icon(Icons.Default.Delete,null,tint=Color(0xFFFF8A80)) }
                                 }
@@ -452,9 +521,15 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             Button(onClick={
-                                val result=httpServer?.updateGameConfig(gameConfig)
-                                if(result!=null && result.optBoolean("success")) { gameConfig=result; configMessage="تنظیمات با موفقیت روی سرور ذخیره شد." }
-                                else configMessage="ذخیره تنظیمات انجام نشد."
+                                val server=httpServer
+                                if(server==null || !running) {
+                                    queueOfflineAction(JSONObject().put("type","game_config").put("value",JSONObject(gameConfig.toString())))
+                                    configMessage="تنظیمات ذخیره و در صف قرار گرفت؛ با روشن‌شدن سرور اعمال می‌شود."
+                                } else {
+                                    val result=server.updateGameConfig(gameConfig)
+                                    if(result.optBoolean("success")) { gameConfig=result; configMessage="تنظیمات با موفقیت روی سرور ذخیره شد." }
+                                    else configMessage="ذخیره تنظیمات انجام نشد."
+                                }
                             },modifier=Modifier.fillMaxWidth().padding(top=12.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ذخیره تنظیمات سرور",fontWeight=FontWeight.Bold) }
                         }
                         if(configMessage.isNotBlank()) Text(configMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
