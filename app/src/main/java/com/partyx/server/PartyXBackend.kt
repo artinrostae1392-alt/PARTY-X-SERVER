@@ -741,7 +741,23 @@ class PartyXBackend(private val root: File) {
         if (!member) return@synchronized JSONObject().put("error", "not_match_player")
         match.put("lastActivityAt", System.currentTimeMillis())
         val playerSeen = match.optJSONObject("playerSeen") ?: JSONObject().also { match.put("playerSeen", it) }
-        playerSeen.put(username, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        playerSeen.put(username, now)
+        val existingState = match.optJSONObject("gameState")
+        val existingLeft = existingState?.optJSONObject("leftPlayers")
+        if (existingState != null && existingState.optString("result").isBlank() && existingLeft != null) {
+            val expiredPlayer = (0 until players.length()).firstOrNull { index ->
+                val leftAt = existingLeft.optLong(players.optString(index), 0L)
+                leftAt > 0L && now - leftAt > 120_000L
+            }
+            if (expiredPlayer != null) {
+                val departed = players.optString(expiredPlayer)
+                val winner = (0 until players.length()).map { players.optString(it) }.firstOrNull { it != departed }.orEmpty()
+                existingState.put("result", "forfeit").put("winner", winner)
+                match.put("gameState", existingState)
+                save()
+            }
+        }
         val gameState = match.optJSONObject("gameState") ?: JSONObject().also { fresh ->
             val selectedGame = match.optString("game")
             if (selectedGame == "دار کلمات") {
@@ -1197,7 +1213,7 @@ class PartyXBackend(private val root: File) {
         val winner = when (result) {
             "X" -> players.optString(0)
             "O" -> players.optString(1)
-            "won", "round_complete" -> gameState.optString("winner")
+            "won", "round_complete", "forfeit" -> gameState.optString("winner")
             else -> ""
         }
         val config = state.getJSONObject("gameConfig")
