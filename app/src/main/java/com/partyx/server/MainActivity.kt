@@ -581,11 +581,26 @@ class MainActivity : ComponentActivity() {
                                     Text(report.optString("reason"),color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
                                     if(report.optBoolean("gameReport")) Text("پاسخ: ${report.optString("answer")}  •  موضوع: ${report.optString("field")}  •  مسابقه: ${report.optString("matchId")}",color=Gold,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                                     Text(if(report.optBoolean("reviewed")) "رسیدگی شده" else "در انتظار بررسی",color=if(report.optBoolean("reviewed")) Color(0xFF63DDA4) else Color(0xFFFF9A83),fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
-                                    if(!report.optBoolean("reviewed")) Button(onClick={
-                                        val result=httpServer?.resolveReport(httpServer!!.adminKey(),report.optString("id"))
-                                        if(result?.optBoolean("success")==true) reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true) else old }
-                                        adminMessage=if(result?.optBoolean("success")==true) "گزارش بررسی‌شده علامت خورد." else "ثبت رسیدگی ناموفق بود."
-                                    },modifier=Modifier.fillMaxWidth().padding(top=7.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){ Text("علامت‌گذاری به‌عنوان رسیدگی‌شده") }
+                                    if(!report.optBoolean("reviewed")) {
+                                        if(report.optBoolean("gameReport")) {
+                                            Row(Modifier.fillMaxWidth().padding(top=7.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                                Button(onClick={
+                                                    val result=httpServer?.resolveReport(httpServer!!.adminKey(),report.optString("id"),"accepted")
+                                                    if(result?.optBoolean("success")==true) reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","accepted") else old }
+                                                    adminMessage=if(result?.optBoolean("success")==true) "گزارش تأیید شد؛ پاسخ درست بوده است." else "ثبت تصمیم ناموفق بود."
+                                                },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF286D4C),contentColor=Color.White)){ Text("پاسخ درست بود",fontSize=10.sp) }
+                                                Button(onClick={
+                                                    val result=httpServer?.resolveReport(httpServer!!.adminKey(),report.optString("id"),"rejected")
+                                                    if(result?.optBoolean("success")==true) reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","rejected") else old }
+                                                    adminMessage=if(result?.optBoolean("success")==true) "گزارش رد شد؛ پاسخ ربات درست بوده است." else "ثبت تصمیم ناموفق بود."
+                                                },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF8B3C35),contentColor=Color.White)){ Text("پاسخ غلط بود",fontSize=10.sp) }
+                                            }
+                                        } else Button(onClick={
+                                            val result=httpServer?.resolveReport(httpServer!!.adminKey(),report.optString("id"))
+                                            if(result?.optBoolean("success")==true) reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true) else old }
+                                            adminMessage=if(result?.optBoolean("success")==true) "گزارش بررسی‌شده علامت خورد." else "ثبت رسیدگی ناموفق بود."
+                                        },modifier=Modifier.fillMaxWidth().padding(top=7.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){ Text("علامت‌گذاری به‌عنوان رسیدگی‌شده") }
+                                    }
                                 }
                             }
                         }
