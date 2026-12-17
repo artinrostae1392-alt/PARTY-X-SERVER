@@ -319,8 +319,25 @@ class MainActivity : ComponentActivity() {
                         },modifier=Modifier.fillMaxWidth().padding(top=6.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
                             Icon(Icons.Default.Wifi,null); Text("  افزودن IP همین گوشی ($lanAddress)")
                         }
+                        Row(Modifier.fillMaxWidth().padding(top=20.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("IPهای ثبت‌شده برای همه بازیکنان",color=Cream,fontSize=15.sp,fontWeight=FontWeight.Bold)
+                                Text("${officialEndpointRows.size} آدرس رسمی",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=3.dp))
+                            }
+                            TextButton(onClick={
+                                val server=httpServer
+                                if(server==null || !running) {
+                                    adminMessage="برای دریافت فهرست به‌روز، سرور را روشن کن؛ فهرست ذخیره‌شده همچنان نمایش داده می‌شود."
+                                } else {
+                                    val result=server.officialEndpoints()
+                                    officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+                                    adminMessage="فهرست IPهای رسمی به‌روزرسانی شد."
+                                }
+                            }) { Icon(Icons.Default.Refresh,null,tint=Gold); Text("  تازه‌سازی",color=Gold) }
+                        }
+                        Text("حذف هر آدرس از این فهرست، آن را از فهرست رسمی مرکزی حذف می‌کند؛ بازی‌ها پس از دریافت فهرست تازه دیگر آن را به‌عنوان IP رسمی پیشنهاد نمی‌کنند.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(bottom=8.dp))
                         if(officialEndpointRows.isEmpty()) {
-                            Text("هنوز IP رسمی ثبت نشده است.",color=MutedColor,fontSize=12.sp,modifier=Modifier.padding(top=18.dp))
+                            Text("هنوز IP رسمی ثبت نشده است.",color=MutedColor,fontSize=12.sp,modifier=Modifier.padding(top=8.dp))
                         }
                         officialEndpointRows.forEach { endpoint ->
                             Surface(color=Panel,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.25f)),modifier=Modifier.fillMaxWidth().padding(top=8.dp)) {
