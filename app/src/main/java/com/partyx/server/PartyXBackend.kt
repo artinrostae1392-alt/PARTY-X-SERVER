@@ -829,6 +829,7 @@ class PartyXBackend(private val root: File) {
         if (leaveType == "leave_match") {
             val now = System.currentTimeMillis()
             leftPlayers.put(username, now)
+            playerSeen.put(username, 0L)
             val allLeft = (0 until players.length()).all { leftPlayers.optLong(players.optString(it), 0L) > 0L }
             if (allLeft) current.put("result", "abandoned")
             match.put("gameState", current)
