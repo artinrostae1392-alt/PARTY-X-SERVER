@@ -1570,5 +1570,40 @@ class PartyXBackend(private val root: File) {
         while(keys.hasNext()) { val p=players.getJSONObject(keys.next()); p.put("trophies",0).put("wins",0).put("losses",0) }
         save(); JSONObject().put("success",true).put("reset","leaderboard_and_trophies")
     }
+    fun officialEndpoints(): JSONObject = synchronized(lock) {
+        val list = state.optJSONArray("officialEndpoints") ?: JSONArray()
+        JSONObject().put("success", true).put("endpoints", JSONArray(list.toString()))
+    }
+
+    fun adminAddOfficialEndpoint(key: String, input: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val endpoint = input.trim().trimEnd('/')
+        if (!(endpoint.startsWith("http://") || endpoint.startsWith("https://")) || endpoint.length < 12 ||
+            endpoint.any { it.isWhitespace() } || endpoint.contains("#") || endpoint.contains("?")) {
+            return@synchronized JSONObject().put("error", "invalid_endpoint")
+        }
+        val list = state.optJSONArray("officialEndpoints") ?: JSONArray().also { state.put("officialEndpoints", it) }
+        for (i in 0 until list.length()) if (list.optString(i).trimEnd('/') == endpoint) {
+            return@synchronized JSONObject().put("success", true).put("duplicate", true).put("endpoints", JSONArray(list.toString()))
+        }
+        list.put(endpoint)
+        save()
+        JSONObject().put("success", true).put("endpoints", JSONArray(list.toString()))
+    }
+
+    fun adminRemoveOfficialEndpoint(key: String, input: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val endpoint = input.trim().trimEnd('/')
+        val old = state.optJSONArray("officialEndpoints") ?: JSONArray()
+        val next = JSONArray()
+        for (i in 0 until old.length()) {
+            val item = old.optString(i).trimEnd('/')
+            if (item != endpoint) next.put(item)
+        }
+        state.put("officialEndpoints", next)
+        save()
+        JSONObject().put("success", true).put("endpoints", JSONArray(next.toString()))
+    }
+
     fun isAdmin(key: String)=key.isNotBlank() && key==adminKeyFile.readText().trim()
 }
