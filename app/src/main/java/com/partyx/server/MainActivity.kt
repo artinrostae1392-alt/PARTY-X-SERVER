@@ -153,6 +153,19 @@ class MainActivity : ComponentActivity() {
                         val result = server.updateGameConfig(item.optJSONObject("value") ?: JSONObject())
                         if (!result.optBoolean("success")) failed.put(item)
                     }
+                    "reward_create" -> if (server.createReward(item.optInt("coins"), item.optString("code"), item.optInt("maxPeople"), item.optInt("usesPerPerson",1)).has("error")) failed.put(item)
+                    "reward_deactivate" -> if (!server.deactivateReward(item.optString("code")).optBoolean("success")) failed.put(item)
+                    "reward_block" -> if (!server.temporarilyBlockReward(item.optString("code"),item.optInt("minutes")).optBoolean("success")) failed.put(item)
+                    "support_message" -> if (!server.sendOfficialSupportMessage(server.adminKey(),item.optString("recipient"),item.optString("message")).optBoolean("success")) failed.put(item)
+                    "resolve_report" -> if (!server.resolveReport(server.adminKey(),item.optString("id")).optBoolean("success")) failed.put(item)
+                    "ban_player" -> if (!server.banPlayer(server.adminKey(),item.optString("username"),item.optBoolean("banned"),item.optString("reason")).optBoolean("success")) failed.put(item)
+                    "warn_player" -> if (!server.warnPlayer(server.adminKey(),item.optString("username"),item.optString("message")).optBoolean("success")) failed.put(item)
+                    "grant_coins" -> if (server.grantCoins(item.optString("username"),item.optInt("amount")).has("error")) failed.put(item)
+                    "grant_gems" -> if (server.grantGems(item.optString("username"),item.optInt("amount")).has("error")) failed.put(item)
+                    "grant_item" -> if (server.grantItem(item.optString("username"),item.optString("itemId")).has("error")) failed.put(item)
+                    "reset_leaderboard" -> if (!server.resetLeaderboard().optBoolean("success")) failed.put(item)
+                    "reset_purchases" -> if (!server.resetPurchases(server.adminKey()).optBoolean("success")) failed.put(item)
+                    "reset_whole_game" -> if (!server.resetWholeGame(server.adminKey()).optBoolean("success")) failed.put(item)
                 }
             } catch (_: Exception) { failed.put(item) }
         }
