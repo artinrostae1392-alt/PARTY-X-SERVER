@@ -408,14 +408,15 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true).put("reportId", report.optString("id"))
     }
 
-    fun adminResolveReport(key: String, reportId: String): JSONObject = synchronized(lock) {
+    fun adminResolveReport(key: String, reportId: String, decision: String = "reviewed"): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        if (decision !in setOf("reviewed", "accepted", "rejected")) return@synchronized JSONObject().put("error", "invalid_decision")
         val reports = state.getJSONArray("reports")
         for (i in 0 until reports.length()) {
             val report = reports.optJSONObject(i) ?: continue
             if (report.optString("id") == reportId) {
-                report.put("reviewed", true).put("reviewedAt", System.currentTimeMillis()); save()
-                return@synchronized JSONObject().put("success", true)
+                report.put("reviewed", true).put("decision", decision).put("reviewedAt", System.currentTimeMillis()); save()
+                return@synchronized JSONObject().put("success", true).put("decision", decision)
             }
         }
         JSONObject().put("error", "report_not_found")
