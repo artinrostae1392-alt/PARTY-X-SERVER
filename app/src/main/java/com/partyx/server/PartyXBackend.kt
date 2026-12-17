@@ -447,6 +447,33 @@ class PartyXBackend(private val root: File) {
         save(); JSONObject().put("success", true).put("resetPlayers", count)
     }
 
+    fun adminResetAllData(key: String, deleteAccounts: Boolean): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val accountCount = state.getJSONObject("accounts").length()
+        val playerCount = state.getJSONObject("players").length()
+        state.put("players", JSONObject())
+            .put("rooms", JSONObject())
+            .put("publicQueues", JSONObject())
+            .put("publicMatches", JSONObject())
+            .put("codes", JSONObject())
+            .put("sessions", JSONObject())
+            .put("clans", JSONObject())
+            .put("groups", JSONObject())
+            .put("socialMessages", JSONArray())
+            .put("presence", JSONObject())
+            .put("reports", JSONArray())
+            .put("nameFamilyDictionary", JSONObject())
+        if (deleteAccounts) state.put("accounts", JSONObject())
+        sessions.clear()
+        save()
+        JSONObject()
+            .put("success", true)
+            .put("deletedAccounts", if (deleteAccounts) accountCount else 0)
+            .put("preservedAccounts", if (deleteAccounts) 0 else accountCount)
+            .put("resetPlayers", playerCount)
+            .put("accountsDeleted", deleteAccounts)
+    }
+
     fun adminResetWholeGame(key: String): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
         val players = state.getJSONObject("players"); val keys = players.keys(); var count = 0
