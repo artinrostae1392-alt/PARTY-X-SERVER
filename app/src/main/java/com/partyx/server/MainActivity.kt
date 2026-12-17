@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import org.json.JSONObject
@@ -219,24 +220,39 @@ class MainActivity : ComponentActivity() {
 
     DisposableEffect(running) {
         if (running) {
-            val root = File(context.filesDir, "updates").apply { mkdirs() }
-            val server = UpdateHttpServer(root)
+            val serviceIntent = Intent(context, PartyXServerService::class.java).setAction(PartyXServerService.ACTION_START)
             try {
-                server.start()
-                httpServer = server
-                applyOfflineActions(server)
-                officialEndpointRows = server.officialEndpoints().optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: officialEndpointRows
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) context.startForegroundService(serviceIntent)
+                else context.startService(serviceIntent)
             } catch (e: Exception) {
-                publishMessage = "شروع سرویس انتشار ناموفق بود: ${e.message ?: "خطای ناشناخته"}"
+                publishMessage = "شروع سرور ناموفق بود: ${e.message ?: "خطای ناشناخته"}"
                 running = false
             }
         } else {
-            httpServer?.stop()
+            context.stopService(Intent(context, PartyXServerService::class.java))
             httpServer = null
         }
-        onDispose {
-            httpServer?.stop()
-            httpServer = null
+        onDispose { }
+    }
+
+    LaunchedEffect(running) {
+        if (running) {
+            var attempts = 0
+            while (ServerRuntime.server == null && attempts < 60) {
+                delay(250)
+                attempts++
+            }
+            val server = ServerRuntime.server
+            if (server != null && running) {
+                httpServer = server
+                applyOfflineActions(server)
+                officialEndpointRows = server.officialEndpoints().optJSONArray("endpoints")?.let { a ->
+                    (0 until a.length()).map { a.optString(it) }
+                } ?: officialEndpointRows
+            } else if (running) {
+                publishMessage = "سرور پس‌زمینه در زمان تعیین‌شده آماده نشد."
+                running = false
+            }
         }
     }
 
