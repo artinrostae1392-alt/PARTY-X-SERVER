@@ -577,8 +577,9 @@ class MainActivity : ComponentActivity() {
                         reportRows.forEach { report ->
                             Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,(if(report.optBoolean("reviewed")) MutedColor else Color(0xFFFF9A83)).copy(alpha=.35f)),modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)) {
                                 Column(Modifier.padding(12.dp)) {
-                                    Text("@${report.optString("reporter")} گزارش کرده: @${report.optString("target")}",color=Cream,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                                    Text(if(report.optBoolean("gameReport")) "گزارش اصلاح ربات اسم‌وفامیل" else "@${report.optString("reporter")} گزارش کرده: @${report.optString("target")}",color=Cream,fontWeight=FontWeight.Bold,fontSize=12.sp)
                                     Text(report.optString("reason"),color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
+                                    if(report.optBoolean("gameReport")) Text("پاسخ: ${report.optString("answer")}  •  موضوع: ${report.optString("field")}  •  مسابقه: ${report.optString("matchId")}",color=Gold,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                                     Text(if(report.optBoolean("reviewed")) "رسیدگی شده" else "در انتظار بررسی",color=if(report.optBoolean("reviewed")) Color(0xFF63DDA4) else Color(0xFFFF9A83),fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                                     if(!report.optBoolean("reviewed")) Button(onClick={
                                         val result=httpServer?.resolveReport(httpServer!!.adminKey(),report.optString("id"))
