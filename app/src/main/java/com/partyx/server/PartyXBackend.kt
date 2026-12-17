@@ -84,6 +84,22 @@ class PartyXBackend(private val root: File) {
             tempFile.delete()
         }
     }
+    private fun normalizePersianAnswer(value: String): String =
+        value.trim().lowercase().replace("ي","ی").replace("ك","ک").replace("‌","").replace(" ","")
+
+    private fun isKnownNameFamilyAnswer(field: String, value: String): Boolean {
+        val dictionaries = mapOf(
+            "name" to setOf("آرین","آرتین","امیر","علی","احمد","امین","اشکان","پارسا","پرهام","پویان","پویا","پدرام","پریناز","پریا","ترانه","تارا","تینا","جواد","جمال","حسین","حامد","حمید","خسرو","دانیال","داریوش","رضا","رامین","رها","ریحانه","سارا","سامان","سینا","سحر","شایان","شهاب","شیما","صبا","طاها","طناز","عرفان","عسل","فاطمه","فرزاد","فرهاد","کیان","کیانا","محمد","مریم","مهدی","مهسا","نازنین","نرگس","نیما","نگار","هانیه","یاسمن"),
+            "surname" to setOf("احمدی","اکبری","امیری","بابایی","باقری","بهرامی","جعفری","حسینی","حیدری","خادمی","دادگر","رضایی","رحیمی","زارعی","سلیمانی","شریفی","صادقی","طاهری","عباسی","علیزاده","فراهانی","کریمی","محمدی","مرادی","موسوی","نادری","نوری","هاشمی","یزدانی"),
+            "city" to setOf("تهران","تبریز","تربت","اصفهان","اراک","اردبیل","اهواز","ایلام","بابل","بندرعباس","بوشهر","کرج","کرمان","کاشان","قم","قزوین","مشهد","مهاباد","نیشابور","یزد","زنجان","شیراز","سنندج","ساری","رشت","همدان","خرم آباد","دزفول","کیش","لاهیجان"),
+            "country" to setOf("ایران","ترکیه","تاجیکستان","ترکمنستان","پاکستان","پرتغال","فرانسه","فنلاند","آلمان","افغانستان","عراق","عمان","قطر","قزاقستان","کانادا","کوبا","مصر","مکزیک","نروژ","نیجریه","هند","یمن","ژاپن","چین","روسیه","سوئد","سوریه","سنگاپور","استرالیا","آرژانتین"),
+            "food" to setOf("آش","آبگوشت","املت","باقالی پلو","بستنی","برنج","پیتزا","پلو","ترشی","ته چین","جوجه","خورشت","دلمه","زرشک پلو","سالاد","سوپ","شله زرد","عدس پلو","قیمه","قرمه سبزی","کباب","کتلت","کوکو","ماکارونی","مرغ","نان","نودل","همبرگر","یخنی","ژله"),
+            "animal" to setOf("آهو","اسب","الاغ","ببر","پلنگ","پنگوئن","تمساح","خرس","خرگوش","دلفین","روباه","زرافه","سگ","شتر","شیر","فیل","قورباغه","گاو","گربه","گورخر","مار","میمون","موش","نهنگ","عقاب","کبوتر","لاکپشت","یوز","خرچنگ","جغد")
+        )
+        val normalized = normalizePersianAnswer(value)
+        return dictionaries[field]?.any { normalizePersianAnswer(it) == normalized } == true
+    }
+
     private fun cleanName(value: String) = value.trim().take(24).ifBlank { "Player" }
     private fun accountKey(value: String) = value.trim().lowercase()
     private fun player(name: String): JSONObject {
@@ -737,10 +753,8 @@ class PartyXBackend(private val root: File) {
                 val colors = listOf("قرمز", "آبی", "سبز", "زرد")
                 for (color in colors) {
                     deck.add("$color|0")
-                    for (n in 1..9) { deck.add("$color|$n"); deck.add("$color|$n") }
-                    for (special in listOf("پرش", "برعکس", "+2")) { deck.add("$color|$special"); deck.add("$color|$special") }
+                    for (n in 1..10) deck.add("$color|$n")
                 }
-                repeat(4) { deck.add("وحشی|تغییر رنگ"); deck.add("وحشی|+4") }
                 deck.shuffle()
                 val hands = JSONObject()
                 for (i in 0 until players.length()) {
@@ -760,6 +774,7 @@ class PartyXBackend(private val root: File) {
                 val letters = listOf("آ", "ب", "پ", "ت", "ج", "د", "ر", "س", "ش", "م", "ن")
                 fresh.put("letter", letters[Random.nextInt(letters.size)])
                     .put("submissions", JSONObject()).put("scores", JSONObject()).put("winner", "")
+                    .put("validation", JSONObject()).put("botMessages", JSONArray())
             } else {
                 fresh.put("board", JSONArray().also { board -> repeat(if (selectedGame == "چهار در یک خط") 42 else 9) { board.put("") } })
                     .put("turn", "X")
@@ -959,13 +974,29 @@ class PartyXBackend(private val root: File) {
             val incoming = action.optJSONObject("answers") ?: JSONObject()
             val fields = listOf("name", "surname", "city", "country", "food", "animal")
             val answers = JSONObject()
+            val verdicts = JSONObject()
             val letter = current.optString("letter")
+            val botMessages = current.optJSONArray("botMessages") ?: JSONArray().also { current.put("botMessages", it) }
             for (field in fields) {
-                val value = incoming.optString(field).trim().take(30)
-                if (value.isNotEmpty() && !value.startsWith(letter))
-                    return@synchronized JSONObject().put("error", "answer_wrong_letter").put("field", field)
-                answers.put(field, value)
+                val raw = incoming.optString(field).trim().take(30)
+                val value = normalizePersianAnswer(raw)
+                val startsCorrectly = value.isBlank() || value.startsWith(normalizePersianAnswer(letter))
+                val knownMeaning = value.isBlank() || isKnownNameFamilyAnswer(field, value)
+                val accepted = value.isNotBlank() && startsCorrectly && knownMeaning
+                answers.put(field, if (accepted) raw else "")
+                verdicts.put(field, when {
+                    raw.isBlank() -> "empty"
+                    !startsCorrectly -> "wrong_letter"
+                    !knownMeaning -> "unknown_meaning"
+                    else -> "valid"
+                })
+                if (raw.isNotBlank() && !startsCorrectly)
+                    botMessages.put("$username • $field: پاسخ با حرف «$letter» شروع نمی‌شد و خودکار حذف شد.")
+                else if (raw.isNotBlank() && !knownMeaning)
+                    botMessages.put("$username • $field: معنی پاسخ در واژه‌نامهٔ ربات پیدا نشد؛ امتیاز ندارد.")
             }
+            val allValidation = current.optJSONObject("validation") ?: JSONObject().also { current.put("validation", it) }
+            allValidation.put(username, verdicts)
             if (fields.none { answers.optString(it).isNotBlank() })
                 return@synchronized JSONObject().put("error", "empty_submission")
             submissions.put(username, answers)
@@ -988,7 +1019,11 @@ class PartyXBackend(private val root: File) {
                         val value = submissions.optJSONObject(playerName)?.optString(field)?.trim().orEmpty()
                         if (value.isNotBlank()) {
                             val normalized = value.lowercase().replace("ي", "ی").replace("ك", "ک")
-                            scores.put(playerName, scores.optInt(playerName) + if (counts[normalized] == 1) 10 else 5)
+                            val otherPlayersLeftBlank = (0 until players.length()).any { index ->
+                                val other = players.optString(index)
+                                other != playerName && submissions.optJSONObject(other)?.optString(field).isNullOrBlank()
+                            }
+                            scores.put(playerName, scores.optInt(playerName) + if (otherPlayersLeftBlank) 2 else 1)
                         }
                     }
                 }
@@ -1002,6 +1037,28 @@ class PartyXBackend(private val root: File) {
                 }
                 current.put("scores", scores).put("winner", winner).put("result", "round_complete")
             }
+        }
+        if (game == "اسم و فامیل" && action.optString("type") == "report_answer") {
+            val target = cleanName(action.optString("target"))
+            val field = action.optString("field").take(24)
+            val answer = action.optString("answer").take(80)
+            if (target == username || field !in listOf("name","surname","city","country","food","animal") || answer.isBlank())
+                return@synchronized JSONObject().put("error", "invalid_game_report")
+            val reports = state.getJSONArray("reports")
+            val report = JSONObject()
+                .put("id", UUID.randomUUID().toString())
+                .put("reporter", username)
+                .put("target", target)
+                .put("reason", "گزارش اصلاح ربات اسم‌وفامیل | مسابقه: $matchId | موضوع: $field | پاسخ: $answer")
+                .put("gameReport", true)
+                .put("matchId", matchId)
+                .put("field", field)
+                .put("answer", answer)
+                .put("createdAt", System.currentTimeMillis())
+                .put("reviewed", false)
+            reports.put(report)
+            save()
+            return@synchronized JSONObject().put("success", true).put("reportId", report.optString("id"))
         }
         if (game == "دار کلمات" && action.optString("type") == "guess") {
             val word = current.optString("word")
