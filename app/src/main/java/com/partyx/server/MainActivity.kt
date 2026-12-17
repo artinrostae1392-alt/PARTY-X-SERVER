@@ -365,9 +365,12 @@ class MainActivity : ComponentActivity() {
                             val amount=rewardCoins.toIntOrNull()
                             val people=rewardMaxPeople.toIntOrNull()
                             val uses=rewardUses.toIntOrNull()
-                            if(!running || httpServer==null) adminMessage="ابتدا سرور را روشن کن."
-                            else if(amount==null || amount<1 || people==null || uses==null || uses<1) adminMessage="مقادیر واردشده معتبر نیستند."
-                            else {
+                            if(amount==null || amount<1 || people==null || uses==null || uses<1) adminMessage="مقادیر واردشده معتبر نیستند."
+                            else if(!running || httpServer==null) {
+                                queueOfflineAction(JSONObject().put("type","reward_create").put("coins",amount).put("code",rewardCode).put("maxPeople",people).put("usesPerPerson",uses))
+                                adminMessage="ساخت کد جایزه در صف قرار گرفت؛ با روشن‌شدن سرور ساخته می‌شود."
+                                rewardCode=""
+                            } else {
                                 val result=httpServer!!.createReward(amount,rewardCode,people,uses)
                                 adminMessage=if(result.has("error")) "این کد قبلاً وجود دارد." else "کد ${result.optString("code")} ساخته شد."
                                 if(!result.has("error")) { rewardCode=""; rewardRows=httpServer!!.listRewards().optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList() }
@@ -654,15 +657,27 @@ class MainActivity : ComponentActivity() {
                                     Row(Modifier.fillMaxWidth().padding(top=6.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                         Button(onClick={
                                             moderationTarget=player.optString("username")
-                                            val r=httpServer?.banPlayer(httpServer!!.adminKey(),moderationTarget,true,moderationReason)
-                                            adminMessage=if(r?.optBoolean("success")==true) "حساب @${moderationTarget} مسدود شد." else "مسدودسازی ناموفق بود."
-                                            allPlayers=httpServer?.adminPlayers()?.optJSONArray("players")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+                                            val server=httpServer
+                                            if(server==null || !running) {
+                                                queueOfflineAction(JSONObject().put("type","ban_player").put("username",moderationTarget).put("banned",true).put("reason",moderationReason))
+                                                adminMessage="بن کاربر در صف قرار گرفت؛ با روشن‌شدن سرور اعمال می‌شود."
+                                            } else {
+                                                val r=server.banPlayer(server.adminKey(),moderationTarget,true,moderationReason)
+                                                adminMessage=if(r.optBoolean("success")) "حساب @${moderationTarget} مسدود شد." else "مسدودسازی ناموفق بود."
+                                            }
+                                            if(running) allPlayers=httpServer?.adminPlayers()?.optJSONArray("players")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
                                         },modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF9D3027))) { Text("بن کاربر") }
                                         OutlinedButton(onClick={
                                             moderationTarget=player.optString("username")
-                                            val r=httpServer?.banPlayer(httpServer!!.adminKey(),moderationTarget,false,"")
-                                            adminMessage=if(r?.optBoolean("success")==true) "بن کاربر برداشته شد." else "رفع بن ناموفق بود."
-                                            allPlayers=httpServer?.adminPlayers()?.optJSONArray("players")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+                                            val server=httpServer
+                                            if(server==null || !running) {
+                                                queueOfflineAction(JSONObject().put("type","ban_player").put("username",moderationTarget).put("banned",false).put("reason",""))
+                                                adminMessage="رفع بن در صف قرار گرفت؛ با روشن‌شدن سرور اعمال می‌شود."
+                                            } else {
+                                                val r=server.banPlayer(server.adminKey(),moderationTarget,false,"")
+                                                adminMessage=if(r.optBoolean("success")) "بن کاربر برداشته شد." else "رفع بن ناموفق بود."
+                                            }
+                                            if(running) allPlayers=httpServer?.adminPlayers()?.optJSONArray("players")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
                                         },modifier=Modifier.weight(1f),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) { Text("رفع بن") }
                                     }
                                     OutlinedTextField(value=warningText,onValueChange={warningText=it.take(300)},label={Text("متن اخطار به بازیکن")},modifier=Modifier.fillMaxWidth().padding(top=7.dp),minLines=2,maxLines=3)
@@ -750,8 +765,11 @@ class MainActivity : ComponentActivity() {
                         Text("مدیریت لیدربورد",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
                         Text("این عملیات فقط رتبه‌بندی، بردها و جام‌ها را ریست می‌کند و هیچ کد جایزه‌ای را تغییر نمی‌دهد.",color=MutedColor,fontSize=12.sp,modifier=Modifier.padding(vertical=12.dp))
                         Button(onClick={
-                            if(!running || httpServer==null) adminMessage="ابتدا سرور را روشن کن."
-                            else { httpServer!!.resetLeaderboard(); adminMessage="لیدربورد و تمام جام‌های بازیکنان ریست شدند." }
+                            val server=httpServer
+                            if(server==null || !running) {
+                                queueOfflineAction(JSONObject().put("type","reset_leaderboard"))
+                                adminMessage="ریست لیدربورد در صف قرار گرفت؛ با روشن‌شدن سرور اجرا می‌شود."
+                            } else { server.resetLeaderboard(); adminMessage="لیدربورد و تمام جام‌های بازیکنان ریست شدند." }
                         },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF9D3027),contentColor=Color.White)) { Text("ریست لیدربورد و تمام جام‌ها") }
                         if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=12.dp))
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
