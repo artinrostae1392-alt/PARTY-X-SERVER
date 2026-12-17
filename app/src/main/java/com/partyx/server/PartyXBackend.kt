@@ -1123,6 +1123,7 @@ class PartyXBackend(private val root: File) {
                 .put("matchId", matchId)
                 .put("field", field)
                 .put("answer", answer)
+                .put("letter", current.optString("letter"))
                 .put("botVerdict", verdict)
                 .put("acceptedAnswer", acceptedAnswer)
                 .put("createdAt", System.currentTimeMillis())
