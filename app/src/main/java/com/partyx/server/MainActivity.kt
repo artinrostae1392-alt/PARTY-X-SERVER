@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
                 ?: "IP در دسترس نیست"
         } catch (_: Exception) { "IP در دسترس نیست" }
     }
-    var running by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(context.getSharedPreferences("partyx_server_runtime", android.content.Context.MODE_PRIVATE).getBoolean("enabled", false)) }
     var page by remember { mutableStateOf("خانه") }
     var selectedApk by remember { mutableStateOf<Uri?>(null) }
     var selectedName by remember { mutableStateOf("فایلی انتخاب نشده") }
@@ -222,6 +222,7 @@ class MainActivity : ComponentActivity() {
         if (running) {
             val serviceIntent = Intent(context, PartyXServerService::class.java).setAction(PartyXServerService.ACTION_START)
             try {
+                context.getSharedPreferences("partyx_server_runtime", android.content.Context.MODE_PRIVATE).edit().putBoolean("enabled", true).apply()
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) context.startForegroundService(serviceIntent)
                 else context.startService(serviceIntent)
             } catch (e: Exception) {
@@ -229,6 +230,7 @@ class MainActivity : ComponentActivity() {
                 running = false
             }
         } else {
+            context.getSharedPreferences("partyx_server_runtime", android.content.Context.MODE_PRIVATE).edit().putBoolean("enabled", false).apply()
             context.stopService(Intent(context, PartyXServerService::class.java))
             httpServer = null
         }
