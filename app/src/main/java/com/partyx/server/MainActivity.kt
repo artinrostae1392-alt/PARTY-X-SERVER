@@ -100,6 +100,8 @@ class MainActivity : ComponentActivity() {
     var rewardBlockMinutes by remember { mutableStateOf("60") }
     var rewardRows by remember { mutableStateOf(listOf<JSONObject>()) }
     var adminMessage by remember { mutableStateOf("") }
+    var officialEndpointInput by remember { mutableStateOf("") }
+    var officialEndpointRows by remember { mutableStateOf(listOf<String>()) }
     var httpServer by remember { mutableStateOf<UpdateHttpServer?>(null) }
     var dashboard by remember { mutableStateOf<JSONObject?>(null) }
     var allClans by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -142,6 +144,9 @@ class MainActivity : ComponentActivity() {
             allPlayers=httpServer?.adminPlayers()?.optJSONArray("players")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
             recoveryCodeResult=""
             recoveryCodeTarget=""
+        }
+        if(page=="آدرس‌های رسمی" && running) {
+            officialEndpointRows=httpServer?.officialEndpoints()?.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
         }
         if(page=="کدهای جایزه" && running) {
             rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
@@ -206,6 +211,64 @@ class MainActivity : ComponentActivity() {
                 }
             }
             when(page) {
+                "آدرس‌های رسمی" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("مدیریت IPهای رسمی",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("این آدرس‌ها از طرف مدیر سرور به بازی ارسال می‌شوند و بازیکن عادی نمی‌تواند آن‌ها را حذف کند. آدرس فعال فعلی را هم می‌توانی اضافه کنی.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
+                        OutlinedTextField(value=officialEndpointInput,onValueChange={officialEndpointInput=it.trim().take(200)},label={Text("آدرس رسمی سرور")},placeholder={Text("http://192.168.1.10:8787")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        Button(onClick={
+                            val server=httpServer
+                            if(!running || server==null) adminMessage="ابتدا سرور را روشن کن."
+                            else {
+                                val result=server.addOfficialEndpoint(server.adminKey(),officialEndpointInput)
+                                if(result.optBoolean("success")) {
+                                    officialEndpointInput=""
+                                    officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+                                    adminMessage="آدرس رسمی ذخیره شد و به بازی‌ها اعلام می‌شود."
+                                } else adminMessage=if(result.optString("error")=="invalid_endpoint") "آدرس معتبر نیست؛ http:// یا https:// وارد کن." else "ذخیره آدرس انجام نشد."
+                            }
+                        },enabled=officialEndpointInput.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) {
+                            Icon(Icons.Default.Add,null); Text("  افزودن IP رسمی")
+                        }
+                        Button(onClick={
+                            val server=httpServer
+                            if(server!=null) {
+                                val current="http://$lanAddress:8787"
+                                val result=server.addOfficialEndpoint(server.adminKey(),current)
+                                officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: officialEndpointRows
+                                adminMessage=if(result.optBoolean("success")) "آدرس شبکه محلی اضافه شد." else "افزودن آدرس انجام نشد."
+                            }
+                        },modifier=Modifier.fillMaxWidth().padding(top=6.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
+                            Icon(Icons.Default.Wifi,null); Text("  افزودن IP همین گوشی ($lanAddress)")
+                        }
+                        if(officialEndpointRows.isEmpty()) {
+                            Text("هنوز IP رسمی ثبت نشده است.",color=MutedColor,fontSize=12.sp,modifier=Modifier.padding(top=18.dp))
+                        }
+                        officialEndpointRows.forEach { endpoint ->
+                            Surface(color=Panel,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.25f)),modifier=Modifier.fillMaxWidth().padding(top=8.dp)) {
+                                Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(endpoint,color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                                        Text("IP رسمی • مدیریت‌شده توسط سرور",color=Color(0xFF42A5F5),fontSize=10.sp,modifier=Modifier.padding(top=4.dp))
+                                    }
+                                    IconButton(onClick={
+                                        clipboard.setText(AnnotatedString(endpoint))
+                                        adminMessage="آدرس کپی شد."
+                                    }) { Icon(Icons.Default.ContentCopy,null,tint=Gold) }
+                                    IconButton(onClick={
+                                        val server=httpServer
+                                        if(server!=null) {
+                                            val result=server.removeOfficialEndpoint(server.adminKey(),endpoint)
+                                            officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+                                            adminMessage="آدرس رسمی حذف شد."
+                                        }
+                                    }) { Icon(Icons.Default.Delete,null,tint=Color(0xFFFF8A80)) }
+                                }
+                            }
+                        }
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=12.dp))
+                    }
+                }
                 "کدهای جایزه" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Text("مدیریت کدهای جایزه",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
@@ -760,6 +823,10 @@ class MainActivity : ComponentActivity() {
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Tune,"تنظیمات بازی",Color(0xFFB9A1E8)){page="تنظیمات بازی"}
                                 ServerTile(Icons.Default.Chat,"پشتیبانی رسمی",Color(0xFF72B8D8)){page="پشتیبانی رسمی"}
+                            }
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                                ServerTile(Icons.Default.Router,"آدرس‌های رسمی",Color(0xFF42A5F5)){page="آدرس‌های رسمی"}
+                                Spacer(Modifier.weight(1f))
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Flag,"گزارش‌ها",Color(0xFFE28B7A)){page="گزارش‌ها"}
