@@ -45,10 +45,10 @@ import org.json.JSONObject
 import org.json.JSONArray
 
 private val Gold = Color(0xFFFFC400)
-private val Deep = Color(0xFF101318)
-private val Panel = Color(0xFF1B2028)
-private val Cream = Color(0xFFF2F4F7)
-private val MutedColor = Color(0xFF9AA4B2)
+private val Deep = Color(0xFF17110B)
+private val Panel = Color(0xFF2A1D12)
+private val Cream = Color(0xFFFFF6E5)
+private val MutedColor = Color(0xFFC5B49B)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -134,6 +134,7 @@ class MainActivity : ComponentActivity() {
     var warningText by remember { mutableStateOf("") }
     var reportRows by remember { mutableStateOf(listOf<JSONObject>()) }
     var resetConfirm by remember { mutableStateOf("") }
+    var resetPhrase by remember { mutableStateOf("") }
 
     fun queueOfflineAction(action: JSONObject) {
         val file = File(context.filesDir, "pending-admin-actions.json")
@@ -636,51 +637,78 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 "ریست بازی" -> {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        Text("شروع دوبارهٔ بازی",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
-                        Text("دو عملیات جداگانه وجود دارد. حساب‌ها و کدهای ورود حفظ می‌شوند؛ اما اطلاعات پیشرفت و خرید طبق عملیات انتخابی پاک می‌شوند.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(vertical=10.dp))
-                        Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.3f),),modifier=Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("ریست خریدها",color=Cream,fontWeight=FontWeight.Bold)
-                                Text("موجودی آیتم‌ها و قاب‌ها و نشان‌های تجهیزشدهٔ همه بازیکنان پاک می‌شود؛ سکه، لول و بردها باقی می‌مانند.",color=MutedColor,fontSize=11.sp)
-                                Button(onClick={
-                                    if(resetConfirm!="purchases") resetConfirm="purchases"
-                                    else {
-                                        val server=httpServer
-                                        if(server==null || !running) {
-                                            queueOfflineAction(JSONObject().put("type","reset_purchases"))
-                                            adminMessage="ریست خریدها در صف امن قرار گرفت؛ با روشن‌شدن سرور اجرا می‌شود."
-                                        } else {
-                                            val r=server.resetPurchases(server.adminKey())
-                                            adminMessage=if(r.optBoolean("success")) "خریدهای ${r.optInt("resetPlayers")} بازیکن پاک شد." else "ریست خریدها ناموفق بود."
-                                        }
-                                        resetConfirm=""
-                                    }
-                                },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB87924),contentColor=Deep)){ Text(if(resetConfirm=="purchases") "برای تأیید دوباره بزن: پاک‌کردن خریدها" else "ریست خریدهای همه بازیکنان") }
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("مرکز بازنشانی اطلاعات", color = Gold, fontSize = 21.sp, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                            Surface(color = Color(0xFF3B2818), shape = RoundedCornerShape(10.dp), border = BorderStroke(1.dp, Gold.copy(alpha=.35f))) {
+                                Text("مدیریت حساس", color = Color(0xFFFFD98A), fontSize = 9.sp, modifier = Modifier.padding(horizontal=9.dp, vertical=6.dp))
                             }
                         }
-                        Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Color(0xFFFF6B5E).copy(alpha=.5f)),modifier=Modifier.fillMaxWidth().padding(top=10.dp)) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("ریست کامل پیشرفت بازی",color=Color(0xFFFF9A83),fontWeight=FontWeight.Bold)
-                                Text("سکه، جام، برد، باخت، XP، لول، آیتم‌ها، اتاق‌ها، مسابقه‌ها، کلن‌ها، گروه‌ها، پیام‌ها و کدهای جایزه پاک می‌شوند. حساب‌ها و اطلاعات ورود حذف نمی‌شوند.",color=MutedColor,fontSize=11.sp)
-                                Button(onClick={
-                                    if(resetConfirm!="whole") resetConfirm="whole"
+                        Text("یکی از دو روش را انتخاب کن. تنظیمات خود برنامهٔ سرور، کلید مدیریت و آدرس‌های رسمی حفظ می‌شوند.", color = MutedColor, fontSize = 11.sp)
+                        Surface(color = Color(0xFF2C2116), shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, Color(0xFFFFCF57).copy(alpha=.55f)), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF493018), Color(0xFF251A10)))).padding(15.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.RestartAlt, null, tint = Gold, modifier = Modifier.size(25.dp))
+                                    Text("همه‌چیز به‌جز حساب‌ها", color = Cream, fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start=9.dp))
+                                }
+                                Text("پروفایل‌ها، سکه و جم، پیشرفت، خریدها، اتاق‌ها، مسابقه‌ها، کلن‌ها، گروه‌ها، پیام‌ها، کدهای جایزه و نشست‌های فعال پاک می‌شوند. نام کاربری و اطلاعات ورود حساب‌ها باقی می‌ماند.", color = MutedColor, fontSize = 10.sp, modifier = Modifier.padding(top=8.dp))
+                                Button(onClick = {
+                                    if (resetConfirm != "keep") { resetConfirm = "keep"; resetPhrase = "" }
                                     else {
-                                        val server=httpServer
-                                        if(server==null || !running) {
-                                            queueOfflineAction(JSONObject().put("type","reset_whole_game"))
-                                            adminMessage="ریست کامل در صف قرار گرفت؛ با روشن‌شدن سرور اجرا می‌شود. حساب‌ها و اطلاعات ورود حفظ می‌شوند."
-                                        } else {
-                                            val r=server.resetWholeGame(server.adminKey())
-                                            adminMessage=if(r.optBoolean("success")) "بازی از ابتدا تنظیم شد؛ ${r.optInt("accountsPreserved")} حساب حفظ شدند." else "ریست کامل ناموفق بود."
+                                        val server = httpServer
+                                        if (!running || server == null) adminMessage = "برای ریست، ابتدا سرور را روشن کن."
+                                        else {
+                                            val result = server.resetAllData(server.adminKey(), false)
+                                            adminMessage = if (result.optBoolean("success")) "اطلاعات بازی پاک شد؛ ${result.optInt("preservedAccounts")} حساب حفظ شد و همه نشست‌ها باطل شدند." else "ریست انجام نشد."
+                                            dashboard = server.dashboardStats()
+                                            allPlayers = emptyList()
                                         }
-                                        resetConfirm=""
+                                        resetConfirm = ""
                                     }
-                                },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF9D3027),contentColor=Color.White)){ Text(if(resetConfirm=="whole") "تأیید نهایی: ریست کامل بازی" else "شروع دوبارهٔ کل بازی") }
+                                }, enabled = running && httpServer != null, modifier = Modifier.fillMaxWidth().padding(top=10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor=Gold, contentColor=Deep, disabledContainerColor=Color(0xFF554A38))) {
+                                    Text(if (resetConfirm == "keep") "تأیید نهایی: پاک‌کردن اطلاعات بازی" else "بازنشانی بدون حذف حساب‌ها", fontWeight=FontWeight.Black)
+                                }
                             }
                         }
-                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=10.dp))
-                        TextButton(onClick={resetConfirm="";page="خانه"}) { Text("بازگشت",color=Gold) }
+                        Surface(color = Color(0xFF281713), shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, Color(0xFFFF7565).copy(alpha=.72f)), modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF51251D), Color(0xFF24130F)))).padding(15.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.DeleteForever, null, tint = Color(0xFFFF9A83), modifier = Modifier.size(25.dp))
+                                    Text("حذف همه‌چیز همراه با حساب‌ها", color = Color(0xFFFFC1B5), fontSize = 15.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(start=9.dp))
+                                }
+                                Text("تمام حساب‌ها و کدهای بازیابی، نشست‌ها، پروفایل‌ها و همهٔ اطلاعات بازی حذف می‌شوند. این عملیات برگشت‌پذیر نیست.", color = Color(0xFFE0BDB5), fontSize = 10.sp, modifier = Modifier.padding(top=8.dp))
+                                if (resetConfirm == "all") {
+                                    OutlinedTextField(value = resetPhrase, onValueChange = { resetPhrase = it },
+                                        label = { Text("برای تأیید دقیقاً بنویس: حذف کامل") }, singleLine = true,
+                                        modifier = Modifier.fillMaxWidth().padding(top=9.dp),
+                                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor=Color(0xFFFF9A83), unfocusedBorderColor=Color(0xFF9C6256), focusedLabelColor=Color(0xFFFFB8A8), focusedTextColor=Cream, unfocusedTextColor=Cream))
+                                }
+                                Button(onClick = {
+                                    if (resetConfirm != "all") { resetConfirm = "all"; resetPhrase = "" }
+                                    else if (resetPhrase.trim() == "حذف کامل") {
+                                        val server = httpServer
+                                        if (!running || server == null) adminMessage = "برای حذف کامل، ابتدا سرور را روشن کن."
+                                        else {
+                                            val result = server.resetAllData(server.adminKey(), true)
+                                            adminMessage = if (result.optBoolean("success")) "حذف کامل انجام شد؛ ${result.optInt("deletedAccounts")} حساب و تمام اطلاعات بازی پاک شدند." else "حذف کامل انجام نشد."
+                                            dashboard = server.dashboardStats()
+                                            allPlayers = emptyList()
+                                            recoveryCodeResult = ""
+                                            recoveryCodeTarget = ""
+                                        }
+                                        resetConfirm = ""
+                                        resetPhrase = ""
+                                    }
+                                }, enabled = running && httpServer != null && (resetConfirm != "all" || resetPhrase.trim() == "حذف کامل"),
+                                    modifier = Modifier.fillMaxWidth().padding(top=10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor=Color(0xFFB63D32), contentColor=Color.White, disabledContainerColor=Color(0xFF65413B))) {
+                                    Text(if (resetConfirm == "all") "حذف غیرقابل‌بازگشت را تأیید کن" else "شروع حذف کامل", fontWeight=FontWeight.Black)
+                                }
+                            }
+                        }
+                        if (adminMessage.isNotBlank()) Text(adminMessage, color=Gold, fontSize=11.sp, modifier=Modifier.padding(top=3.dp))
+                        TextButton(onClick={ resetConfirm=""; resetPhrase=""; page="خانه" }, modifier=Modifier.fillMaxWidth()) { Text("بازگشت به مدیریت", color=Gold) }
                     }
                 }
                 "بازیکنان" -> {
