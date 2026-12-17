@@ -1074,15 +1074,25 @@ class PartyXBackend(private val root: File) {
             if (field !in listOf("name","surname","city","country","food","animal") || answer.isBlank())
                 return@synchronized JSONObject().put("error", "invalid_game_report")
             val reports = state.getJSONArray("reports")
+            val verdict = current.optJSONObject("validation")?.optJSONObject(target)?.optString(field, "unknown") ?: "unknown"
+            val acceptedAnswer = current.optJSONObject("submissions")?.optJSONObject(target)?.optString(field).orEmpty()
+            val verdictText = when (verdict) {
+                "valid" -> "ربات پاسخ را پذیرفته است"
+                "wrong_letter" -> "ربات به‌دلیل حرف نادرست حذف کرده است"
+                "unknown_meaning" -> "ربات معنی پاسخ را پیدا نکرده است"
+                else -> "تشخیص نامشخص"
+            }
             val report = JSONObject()
                 .put("id", UUID.randomUUID().toString())
                 .put("reporter", username)
                 .put("target", target)
-                .put("reason", "گزارش اصلاح ربات اسم‌وفامیل | مسابقه: $matchId | موضوع: $field | پاسخ: $answer | گزارش‌دهنده: $username")
+                .put("reason", "گزارش اصلاح ربات اسم‌وفامیل | مسابقه: $matchId | موضوع: $field | پاسخ ارسالی: $answer | تشخیص ربات: $verdictText | پاسخ پذیرفته‌شده: $acceptedAnswer")
                 .put("gameReport", true)
                 .put("matchId", matchId)
                 .put("field", field)
                 .put("answer", answer)
+                .put("botVerdict", verdict)
+                .put("acceptedAnswer", acceptedAnswer)
                 .put("createdAt", System.currentTimeMillis())
                 .put("reviewed", false)
             reports.put(report)
