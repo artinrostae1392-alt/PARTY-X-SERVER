@@ -507,7 +507,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Text("کنترل قابلیت‌های بازی",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
                         Text("تغییرات ذخیره‌شده روی سرور اعمال می‌شوند و برای قابلیت‌هایی که در سمت سرور بررسی می‌شوند، نیازی به انتشار APK جدید نیست.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
-                        if(!running || httpServer==null) {
+                        if(false) {
                             Text("برای مدیریت تنظیمات، ابتدا سرور را روشن کن.",color=Color(0xFFFF9A83),fontSize=12.sp)
                         } else {
                             val flags=listOf(
@@ -606,8 +606,14 @@ class MainActivity : ComponentActivity() {
                                 Button(onClick={
                                     if(resetConfirm!="purchases") resetConfirm="purchases"
                                     else {
-                                        val r=httpServer?.resetPurchases(httpServer!!.adminKey())
-                                        adminMessage=if(r?.optBoolean("success")==true) "خریدهای ${r.optInt("resetPlayers")} بازیکن پاک شد." else "ریست خریدها ناموفق بود."
+                                        val server=httpServer
+                                        if(server==null || !running) {
+                                            queueOfflineAction(JSONObject().put("type","reset_purchases"))
+                                            adminMessage="ریست خریدها در صف امن قرار گرفت؛ با روشن‌شدن سرور اجرا می‌شود."
+                                        } else {
+                                            val r=server.resetPurchases(server.adminKey())
+                                            adminMessage=if(r.optBoolean("success")) "خریدهای ${r.optInt("resetPlayers")} بازیکن پاک شد." else "ریست خریدها ناموفق بود."
+                                        }
                                         resetConfirm=""
                                     }
                                 },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB87924),contentColor=Deep)){ Text(if(resetConfirm=="purchases") "برای تأیید دوباره بزن: پاک‌کردن خریدها" else "ریست خریدهای همه بازیکنان") }
@@ -620,8 +626,14 @@ class MainActivity : ComponentActivity() {
                                 Button(onClick={
                                     if(resetConfirm!="whole") resetConfirm="whole"
                                     else {
-                                        val r=httpServer?.resetWholeGame(httpServer!!.adminKey())
-                                        adminMessage=if(r?.optBoolean("success")==true) "بازی از ابتدا تنظیم شد؛ ${r.optInt("accountsPreserved")} حساب حفظ شدند." else "ریست کامل ناموفق بود."
+                                        val server=httpServer
+                                        if(server==null || !running) {
+                                            queueOfflineAction(JSONObject().put("type","reset_whole_game"))
+                                            adminMessage="ریست کامل در صف قرار گرفت؛ با روشن‌شدن سرور اجرا می‌شود. حساب‌ها و اطلاعات ورود حفظ می‌شوند."
+                                        } else {
+                                            val r=server.resetWholeGame(server.adminKey())
+                                            adminMessage=if(r.optBoolean("success")) "بازی از ابتدا تنظیم شد؛ ${r.optInt("accountsPreserved")} حساب حفظ شدند." else "ریست کامل ناموفق بود."
+                                        }
                                         resetConfirm=""
                                     }
                                 },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF9D3027),contentColor=Color.White)){ Text(if(resetConfirm=="whole") "تأیید نهایی: ریست کامل بازی" else "شروع دوبارهٔ کل بازی") }
