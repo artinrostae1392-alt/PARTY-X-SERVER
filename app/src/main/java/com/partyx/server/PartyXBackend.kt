@@ -786,6 +786,10 @@ class PartyXBackend(private val root: File) {
                 for (color in colors) {
                     deck.add("$color|0")
                     for (n in 1..10) deck.add("$color|$n")
+                    repeat(2) {
+                        deck.add("$color|+2")
+                        deck.add("$color|برعکس")
+                    }
                 }
                 deck.shuffle()
                 val hands = JSONObject()
