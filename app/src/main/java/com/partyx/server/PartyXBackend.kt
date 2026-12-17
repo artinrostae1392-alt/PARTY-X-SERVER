@@ -759,7 +759,7 @@ class PartyXBackend(private val root: File) {
                 val hands = JSONObject()
                 for (i in 0 until players.length()) {
                     val hand = JSONArray()
-                    repeat(7) { if (deck.isNotEmpty()) hand.put(deck.removeAt(deck.lastIndex)) }
+                    repeat(5) { if (deck.isNotEmpty()) hand.put(deck.removeAt(deck.lastIndex)) }
                     hands.put(players.optString(i), hand)
                 }
                 val firstIndex = deck.indexOfFirst { card ->
