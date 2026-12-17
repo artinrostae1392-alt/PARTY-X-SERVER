@@ -1,5 +1,6 @@
 package com.partyx.server
 
+import android.Manifest
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -209,6 +210,11 @@ class MainActivity : ComponentActivity() {
         if(page=="کدهای جایزه" && running) {
             rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
         }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        adminMessage = if (granted) "اعلان دائمی وضعیت سرور فعال شد."
+        else "اجازه اعلان داده نشد؛ سرور ممکن است اجرا شود اما اعلان دائمی در نوار اعلان‌ها دیده نمی‌شود."
     }
 
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -937,7 +943,7 @@ class MainActivity : ComponentActivity() {
                     },modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color(0xFFFF8A75))) { Text("حذف کامل نسخهٔ منتشرشده") }
                     if(publishMessage.isNotBlank()) Text(publishMessage,color=if(publishMessage.startsWith("نسخه")) Color(0xFF63D68A) else Color(0xFFFF9C80),fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
                     Text("نشانی دریافت در شبکه محلی: http://IP-گوشی:8787/update/latest.json",color=Cream.copy(alpha=.65f),fontSize=11.sp,modifier=Modifier.padding(top=16.dp))
-                    Text("این سرویس فعلاً تا وقتی برنامه سرور باز و روشن است فعال می‌ماند. برای دسترسی اینترنتی خارج از Wi‑Fi باید تونل یا مسیر عمومی امن تنظیم شود.",color=Cream.copy(alpha=.55f),fontSize=10.sp,modifier=Modifier.padding(top=8.dp))
+                    Text("با روشن‌بودن کلید سرور، سرویس پیش‌زمینه پس از خروج از صفحه و قفل گوشی نیز اجرا می‌ماند و اعلان دائمی نشان می‌دهد. برای پایداری بیشتر، محدودیت باتری برنامه را بردار. خاموش‌کردن کلید، سرویس را متوقف می‌کند. دسترسی خارج از Wi‑Fi به مسیر عمومی امن نیاز دارد.",color=Cream.copy(alpha=.65f),fontSize=10.sp,modifier=Modifier.padding(top=8.dp))
                     TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                 }
                 else -> {
@@ -960,10 +966,32 @@ class MainActivity : ComponentActivity() {
                                     Text(if(running) "سرویس محلی در حال اجراست" else "سرور هنوز اجرا نشده است",color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=19.dp))
                                     Text(if(running) "بازیکن‌ها می‌توانند از شبکهٔ متصل به این گوشی وصل شوند." else "برای فعال‌کردن بازی، کلید زیر را روشن کن.",color=Color(0xFFB8BEC8),fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
                                     Row(Modifier.fillMaxWidth().padding(top=13.dp),verticalAlignment=Alignment.CenterVertically) {
-                                        Text("اجرای سرور",color=Color.White,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                                        Text("اجرای سرور در پس‌زمینه",color=Color.White,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
                                         Spacer(Modifier.weight(1f))
-                                        Switch(checked=running,onCheckedChange={running=it},colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF27845F)))
+                                        Switch(checked=running,onCheckedChange={enabled ->
+                                            if (enabled && android.os.Build.VERSION.SDK_INT >= 33 &&
+                                                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                            }
+                                            running=enabled
+                                        },colors=SwitchDefaults.colors(checkedThumbColor=Color.White,checkedTrackColor=Color(0xFF27845F)))
                                     }
+                                    Text(
+                                        if(running) "سرور با اعلان دائمی و سرویس پیش‌زمینه فعال می‌ماند؛ می‌توانی از برنامه خارج شوی یا صفحه را قفل کنی."
+                                        else "برای ادامهٔ کار پس از خروج از برنامه، سرور را روشن کن.",
+                                        color=Color(0xFFB8BEC8),fontSize=10.sp,modifier=Modifier.padding(top=7.dp)
+                                    )
+                                    OutlinedButton(onClick={
+                                        try {
+                                            context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).setData(Uri.parse("package:${context.packageName}")))
+                                        } catch (_:Exception) {
+                                            adminMessage="تنظیمات برنامه در این گوشی باز نشد."
+                                        }
+                                    },modifier=Modifier.fillMaxWidth().padding(top=9.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
+                                        Text("تنظیم باتری برای پایداری بیشتر سرور")
+                                    }
+                                    Text("در صفحهٔ اطلاعات برنامه، بخش باتری را روی «بدون محدودیت» یا «اجازهٔ فعالیت در پس‌زمینه» بگذار. برای توقف کامل، کلید سرور را خاموش کن.",
+                                        color=MutedColor,fontSize=9.sp,modifier=Modifier.padding(top=4.dp))
                                 }
                             }
                         }
@@ -994,7 +1022,7 @@ class MainActivity : ComponentActivity() {
                                         context.startActivity(Intent.createChooser(send,"اشتراک آدرس سرور"))
                                     }) { Icon(Icons.Default.Share,null,tint=Gold) }
                                 }
-                                Text("هر دو گوشی باید به یک شبکهٔ Wi-Fi متصل باشند و این برنامه باز بماند.",color=MutedColor,fontSize=10.sp)
+                                Text("برای اتصال محلی، هر دو گوشی باید روی یک Wi-Fi باشند. روشن‌بودن سرور در پس‌زمینه به بازماندن صفحهٔ برنامه نیاز ندارد.",color=MutedColor,fontSize=10.sp)
                                 Button(onClick={
                                     val launch=context.packageManager.getLaunchIntentForPackage("com.partyx.app")
                                     if(launch!=null) context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
