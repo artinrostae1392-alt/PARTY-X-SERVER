@@ -35,7 +35,7 @@ jobs:
             echo "PARTY_X_KEYSTORE_FILE=$RUNNER_TEMP/party-x-release.jks" >> "$GITHUB_ENV"
             echo "PARTY_X_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "PARTY_X_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "PARTY_X_KEY_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "PARTY_X_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
             echo "SIGNING_READY=true" >> "$GITHUB_ENV"
           else
             echo "SIGNING_READY=false" >> "$GITHUB_ENV"
@@ -47,21 +47,28 @@ jobs:
       - name: Build debug APK (first setup only)
         if: env.SIGNING_READY != 'true'
         run: gradle assembleDebug
-      - name: Package APK
+      - name: Package and verify APK
         run: |
+          set -euo pipefail
           mkdir -p dist
           if [ "$SIGNING_READY" = "true" ]; then
-            cp app/build/outputs/apk/release/*.apk dist/
+            APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           else
-            cp app/build/outputs/apk/debug/*.apk dist/
+            APK_PATH="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
           fi
-          cd dist && zip -j "party-x-server-apk.zip" ./*.apk
+          test -n "$APK_PATH"
+          cp "$APK_PATH" dist/party-x-server.apk
+          cd dist
+          zip -X -9 party-x-server-apk.zip party-x-server.apk
+          unzip -t party-x-server-apk.zip
+          unzip -l party-x-server-apk.zip
+          sha256sum party-x-server-apk.zip party-x-server.apk > SHA256SUMS.txt
       - name: Publish ZIP as GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: party-x-server-build-${{ github.run_number }}
           name: PARTY X Server build ${{ github.run_number }}
-          files: dist/party-x-server-apk.zip
+          files: |\n            dist/party-x-server-apk.zip\n            dist/party-x-server.apk\n            dist/SHA256SUMS.txt
           draft: false
           prerelease: true
           fail_on_unmatched_files: true
