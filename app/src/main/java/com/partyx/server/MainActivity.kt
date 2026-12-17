@@ -507,10 +507,8 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Text("کنترل قابلیت‌های بازی",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
                         Text("تغییرات ذخیره‌شده روی سرور اعمال می‌شوند و برای قابلیت‌هایی که در سمت سرور بررسی می‌شوند، نیازی به انتشار APK جدید نیست.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
-                        if(false) {
-                            Text("برای مدیریت تنظیمات، ابتدا سرور را روشن کن.",color=Color(0xFFFF9A83),fontSize=12.sp)
-                        } else {
-                            val flags=listOf(
+                        Text(if(running) "تنظیمات در حالت آنلاین مستقیماً ذخیره می‌شوند." else "در حالت خاموش، تنظیمات در صف می‌مانند و هنگام روشن‌شدن سرور اعمال می‌شوند.",color=if(running) Color(0xFF69DDA4) else Color(0xFFFFC46B),fontSize=11.sp,modifier=Modifier.padding(bottom=8.dp))
+                        val flags=listOf(
                                 Triple("maintenanceMode","حالت تعمیرات","عملیات اصلی بازی موقتاً متوقف می‌شود."),
                                 Triple("newAccountsEnabled","ثبت‌نام حساب جدید","امکان ساخت حساب تازه را کنترل می‌کند."),
                                 Triple("publicMatchmaking","بازی عمومی و مسابقه‌یابی","ورود به صف بازی عمومی را فعال یا غیرفعال می‌کند."),
@@ -564,7 +562,6 @@ class MainActivity : ComponentActivity() {
                                     else configMessage="ذخیره تنظیمات انجام نشد."
                                 }
                             },modifier=Modifier.fillMaxWidth().padding(top=12.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ذخیره تنظیمات سرور",fontWeight=FontWeight.Bold) }
-                        }
                         if(configMessage.isNotBlank()) Text(configMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
