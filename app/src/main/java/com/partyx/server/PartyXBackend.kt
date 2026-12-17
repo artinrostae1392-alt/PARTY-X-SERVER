@@ -161,7 +161,7 @@ class PartyXBackend(private val root: File) {
         if (accounts.has(key)) return@synchronized JSONObject().put("error", "username_taken")
         val recoveryCode = newRecoveryCode(accounts)
         val account = JSONObject().put("id", UUID.randomUUID().toString()).put("username", username).put("displayName", display)
-            .put("recoveryCodeEnc", encryptRecoveryCode(recoveryCode)).put("twoFactorEnabled", false)
+            .put("recoveryCodeEnc", encryptRecoveryCode(recoveryCode)).put("twoFactorEnabled", password.isNotEmpty())
         if (password.isNotEmpty()) {
             val s = salt()
             account.put("salt", Base64.getEncoder().encodeToString(s)).put("passwordHash", passwordHash(password, s))
