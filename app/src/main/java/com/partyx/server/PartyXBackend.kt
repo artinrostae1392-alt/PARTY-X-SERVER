@@ -774,7 +774,7 @@ class PartyXBackend(private val root: File) {
                 val letters = listOf("آ", "ب", "پ", "ت", "ج", "د", "ر", "س", "ش", "م", "ن")
                 fresh.put("letter", letters[Random.nextInt(letters.size)])
                     .put("submissions", JSONObject()).put("scores", JSONObject()).put("winner", "")
-                    .put("validation", JSONObject()).put("botMessages", JSONArray())
+                    .put("validation", JSONObject()).put("rawSubmissions", JSONObject()).put("botMessages", JSONArray())
             } else {
                 fresh.put("board", JSONArray().also { board -> repeat(if (selectedGame == "چهار در یک خط") 42 else 9) { board.put("") } })
                     .put("turn", "X")
@@ -997,8 +997,8 @@ class PartyXBackend(private val root: File) {
             }
             val allValidation = current.optJSONObject("validation") ?: JSONObject().also { current.put("validation", it) }
             allValidation.put(username, verdicts)
-            if (fields.none { answers.optString(it).isNotBlank() })
-                return@synchronized JSONObject().put("error", "empty_submission")
+            val rawSubmissions = current.optJSONObject("rawSubmissions") ?: JSONObject().also { current.put("rawSubmissions", it) }
+            rawSubmissions.put(username, JSONObject(incoming.toString()))
             submissions.put(username, answers)
             if (submissions.length() >= players.length()) {
                 val scores = JSONObject()
