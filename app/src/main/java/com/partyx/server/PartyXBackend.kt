@@ -38,6 +38,7 @@ class PartyXBackend(private val root: File) {
         if (!state.has("socialMessages")) state.put("socialMessages", JSONArray())
         if (!state.has("presence")) state.put("presence", JSONObject())
         if (!state.has("reports")) state.put("reports", JSONArray())
+        if (!state.has("nameFamilyDictionary")) state.put("nameFamilyDictionary", JSONObject())
         if (!state.has("gameConfig")) state.put("gameConfig", JSONObject()
             .put("maintenanceMode", false)
             .put("newAccountsEnabled", true)
@@ -97,7 +98,10 @@ class PartyXBackend(private val root: File) {
             "animal" to setOf("آهو","اسب","الاغ","ببر","پلنگ","پنگوئن","تمساح","خرس","خرگوش","دلفین","روباه","زرافه","سگ","شتر","شیر","فیل","قورباغه","گاو","گربه","گورخر","مار","میمون","موش","نهنگ","عقاب","کبوتر","لاکپشت","یوز","خرچنگ","جغد")
         )
         val normalized = normalizePersianAnswer(value)
-        return dictionaries[field]?.any { normalizePersianAnswer(it) == normalized } == true
+        val builtIn = dictionaries[field]?.any { normalizePersianAnswer(it) == normalized } == true
+        val custom = state.optJSONObject("nameFamilyDictionary")?.optJSONArray(field)
+        val adminApproved = custom?.let { words -> (0 until words.length()).any { normalizePersianAnswer(words.optString(it)) == normalized } } == true
+        return builtIn || adminApproved
     }
 
     private fun cleanName(value: String) = value.trim().take(24).ifBlank { "Player" }
@@ -415,6 +419,17 @@ class PartyXBackend(private val root: File) {
         for (i in 0 until reports.length()) {
             val report = reports.optJSONObject(i) ?: continue
             if (report.optString("id") == reportId) {
+                if (report.optBoolean("gameReport") && decision == "accepted") {
+                    val field = report.optString("field")
+                    if (field in listOf("name","surname","city","country","food","animal")) {
+                        val dictionary = state.getJSONObject("nameFamilyDictionary")
+                        val words = dictionary.optJSONArray(field) ?: JSONArray().also { dictionary.put(field, it) }
+                        val answer = report.optString("answer").trim().take(80)
+                        val normalized = normalizePersianAnswer(answer)
+                        val alreadyKnown = (0 until words.length()).any { normalizePersianAnswer(words.optString(it)) == normalized }
+                        if (answer.isNotBlank() && !alreadyKnown) words.put(answer)
+                    }
+                }
                 report.put("reviewed", true).put("decision", decision).put("reviewedAt", System.currentTimeMillis()); save()
                 return@synchronized JSONObject().put("success", true).put("decision", decision)
             }
