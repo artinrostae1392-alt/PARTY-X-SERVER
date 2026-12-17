@@ -68,7 +68,10 @@ jobs:
         with:
           tag_name: party-x-server-build-${{ github.run_number }}
           name: PARTY X Server build ${{ github.run_number }}
-          files: |\n            dist/party-x-server-apk.zip\n            dist/party-x-server.apk\n            dist/SHA256SUMS.txt
+          files: |
+            dist/party-x-server-apk.zip
+            dist/party-x-server.apk
+            dist/SHA256SUMS.txt
           draft: false
           prerelease: true
           fail_on_unmatched_files: true
