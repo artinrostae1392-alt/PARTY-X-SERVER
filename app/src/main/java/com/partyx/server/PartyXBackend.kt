@@ -674,6 +674,37 @@ class PartyXBackend(private val root: File) {
         if (!room.has("ready")) room.put("ready", JSONArray())
         save(); JSONObject(room.toString())
     }
+    fun startRoom(codeInput: String, name: String): JSONObject = synchronized(lock) {
+        val code = codeInput.filter(Char::isDigit).take(6)
+        val rooms = state.getJSONObject("rooms")
+        if (!rooms.has(code)) return@synchronized JSONObject().put("error", "room_not_found")
+        val room = rooms.getJSONObject(code)
+        val username = cleanName(name)
+        if (room.optString("host") != username) return@synchronized JSONObject().put("error", "host_only")
+        if (room.optBoolean("started", false)) return@synchronized JSONObject().put("success", true).put("matchId", room.optString("matchId")).put("game", room.optString("game"))
+        val players = room.optJSONArray("players") ?: JSONArray()
+        val ready = room.optJSONArray("ready") ?: JSONArray()
+        val game = room.optString("game", "مافیا")
+        val minimum = if (game == "مافیا") 5 else 2
+        if (players.length() < minimum) return@synchronized JSONObject().put("error", "not_enough_players").put("minimum", minimum)
+        if ((0 until players.length()).any { i -> (0 until ready.length()).none { ready.optString(it) == players.optString(i) } })
+            return@synchronized JSONObject().put("error", "players_not_ready")
+        val matchId = "private_" + code
+        val matches = state.getJSONObject("publicMatches")
+        val match = JSONObject()
+            .put("matchId", matchId)
+            .put("game", game)
+            .put("players", JSONArray(players.toString()))
+            .put("createdAt", System.currentTimeMillis())
+            .put("lastActivityAt", System.currentTimeMillis())
+            .put("playerSeen", JSONObject())
+            .put("privateRoomCode", code)
+        matches.put(matchId, match)
+        room.put("started", true).put("matchId", matchId).put("startedAt", System.currentTimeMillis())
+        save()
+        JSONObject().put("success", true).put("matchId", matchId).put("game", game).put("players", JSONArray(players.toString()))
+    }
+
     fun roomInfo(codeInput: String): JSONObject = synchronized(lock) {
         val code = codeInput.filter(Char::isDigit).take(6)
         val rooms = state.getJSONObject("rooms")
