@@ -1016,7 +1016,8 @@ class PartyXBackend(private val root: File) {
                     energy.put(playerName, state.getJSONObject("creatureEvent").optInt("energyMax", 10))
                     creatureProfile(playerName)
                 }
-                fresh.put("towers", towers).put("energy", energy).put("units", JSONArray())
+                fresh.put("towers", towers).put("towerMax", state.getJSONObject("creatureEvent").optInt("towerHealth", 900))
+                    .put("energy", energy).put("units", JSONArray())
                     .put("lastTick", System.currentTimeMillis()).put("winner", "")
                     .put("startedAt", System.currentTimeMillis())
             } else if (selectedGame == "منچ") {
