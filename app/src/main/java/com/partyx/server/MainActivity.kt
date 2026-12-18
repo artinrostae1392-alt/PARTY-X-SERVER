@@ -997,6 +997,18 @@ class MainActivity : ComponentActivity() {
                 "انتشار نسخه" -> {
                     Text("انتشار نسخه جدید بازی", color=Gold, fontSize=23.sp, fontWeight=FontWeight.Bold)
                     Text("فایل APK امضاشده PARTY X را انتخاب و اطلاعات نسخه را ثبت کن.", color=Cream.copy(alpha=.8f), fontSize=12.sp, modifier=Modifier.padding(top=6.dp,bottom=14.dp))
+                    Surface(color=Color(0xFF202B35),shape=RoundedCornerShape(16.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.55f)),modifier=Modifier.fillMaxWidth().padding(bottom=12.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Icon(Icons.Default.History,null,tint=Gold,modifier=Modifier.size(25.dp))
+                            Column(Modifier.weight(1f).padding(horizontal=10.dp)) {
+                                Text("تاریخچه نسخه‌های منتشرشده",color=Cream,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                                Text(publishedVersions.size.toString()+" نسخه ثبت‌شده • مدیریت فعال‌سازی و سیاست آپدیت در همین صفحه",color=MutedColor,fontSize=10.sp)
+                            }
+                            Surface(color=Gold.copy(alpha=.15f),shape=RoundedCornerShape(50.dp)) {
+                                Text(publishedVersions.size.toString(),color=Gold,fontWeight=FontWeight.Black,modifier=Modifier.padding(horizontal=11.dp,vertical=6.dp))
+                            }
+                        }
+                    }
                     OutlinedButton(onClick={ apkPicker.launch(arrayOf("application/vnd.android.package-archive","application/octet-stream")) }, modifier=Modifier.fillMaxWidth(), colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
                         Text("انتخاب فایل APK")
                     }
