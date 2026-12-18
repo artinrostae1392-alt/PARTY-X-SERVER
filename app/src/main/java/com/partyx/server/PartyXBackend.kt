@@ -1340,74 +1340,7 @@ class PartyXBackend(private val root: File) {
             val hand = hands.optJSONArray(username) ?: return@synchronized JSONObject().put("error", "hand_missing")
             val drawnBy = current.optString("drawnBy", "")
             val drawnCard = current.optString("drawnCard", "")
-            val pendingDrawFour = current.optJSONObject("pendingDrawFour")
-            val pendingDrawTwo = current.optJSONObject("pendingDrawTwo")
-            if (pendingDrawTwo != null) {
-                if (pendingDrawTwo.optString("target") != username)
-                    return@synchronized JSONObject().put("error", "challenge_target_only")
-                if (type == "play_shield") {
-                    val shieldIndex = (0 until hand.length()).firstOrNull { hand.optString(it).substringAfter("|", "") == "سپر" } ?: -1
-                    if (shieldIndex < 0) return@synchronized JSONObject().put("error", "shield_not_in_hand")
-                    val shield = hand.optString(shieldIndex)
-                    hand.remove(shieldIndex)
-                    discard.put(shield)
-                    current.put("topCard", shield).put("lastActionMessage", "$username با کارت سپر جریمه +۲ را دفع کرد.")
-                    current.remove("pendingDrawTwo")
-                    current.put("drawnBy", "").put("drawnCard", "")
-                    save()
-                    return@synchronized JSONObject().put("success", true).put("shielded", true)
-                } else if (type == "accept_draw_two") {
-                    repeat(2) { val picked = drawOne(); if (picked.isNotBlank()) hand.put(picked) }
-                    current.remove("pendingDrawTwo")
-                    current.put("turnIndex", (turnIndex + current.optInt("direction", 1) + players.length()) % players.length())
-                    current.put("lastActionMessage", "$username دو کارت برداشت و نوبتش رد شد.")
-                    save()
-                    return@synchronized JSONObject().put("success", true).put("drawn", 2)
-                } else return@synchronized JSONObject().put("error", "draw_two_response_required")
-            }
-            if (pendingDrawFour != null) {
-                if (pendingDrawFour.optString("target") != username)
-                    return@synchronized JSONObject().put("error", "challenge_target_only")
-                val attacker = pendingDrawFour.optString("attacker")
-                val previousColor = pendingDrawFour.optString("previousColor")
-                if (type == "play_shield") {
-                    val shieldIndex = (0 until hand.length()).firstOrNull { hand.optString(it).substringAfter("|", "") == "سپر" } ?: -1
-                    if (shieldIndex < 0) return@synchronized JSONObject().put("error", "shield_not_in_hand")
-                    val shield = hand.optString(shieldIndex)
-                    hand.remove(shieldIndex)
-                    discard.put(shield)
-                    current.put("topCard", shield).put("lastActionMessage", "$username با کارت سپر جریمه +۴ را دفع کرد.")
-                    current.remove("pendingDrawFour")
-                    current.put("drawnBy", "").put("drawnCard", "")
-                    save()
-                    return@synchronized JSONObject().put("success", true).put("shielded", true)
-                } else if (type == "challenge_draw_four") {
-                    val attackerHand = hands.optJSONArray(attacker) ?: JSONArray()
-                    val wasIllegal = (0 until attackerHand.length()).any {
-                        attackerHand.optString(it).substringBefore("|") == previousColor
-                    }
-                    if (wasIllegal) {
-                        repeat(4) { val picked = drawOne(); if (picked.isNotBlank()) attackerHand.put(picked) }
-                        current.put("turnIndex", turnIndex)
-                        current.put("challengeResult", "successful")
-                    } else {
-                        repeat(6) { val picked = drawOne(); if (picked.isNotBlank()) hand.put(picked) }
-                        current.put("turnIndex", (turnIndex + current.optInt("direction", 1) + players.length()) % players.length())
-                        current.put("challengeResult", "failed")
-                        if ((hands.optJSONArray(attacker)?.length() ?: 1) == 0)
-                            current.put("result", "won").put("winner", attacker)
-                    }
-                    current.remove("pendingDrawFour")
-                    current.put("drawnBy", "").put("drawnCard", "")
-                } else if (type == "accept_draw_four") {
-                    repeat(4) { val picked = drawOne(); if (picked.isNotBlank()) hand.put(picked) }
-                    current.put("turnIndex", (turnIndex + current.optInt("direction", 1) + players.length()) % players.length())
-                    current.remove("pendingDrawFour")
-                    current.put("drawnBy", "").put("drawnCard", "")
-                    if ((hands.optJSONArray(attacker)?.length() ?: 1) == 0)
-                        current.put("result", "won").put("winner", attacker)
-                } else return@synchronized JSONObject().put("error", "draw_four_response_required")
-            } else if (type == "draw_card") {
+            if (type == "draw_card") {
                 if (drawnBy == username) return@synchronized JSONObject().put("error", "already_drew_this_turn")
                 val card = drawOne()
                 if (card.isBlank()) return@synchronized JSONObject().put("error", "deck_empty")
