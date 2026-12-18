@@ -61,7 +61,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/auth/security" -> json(backend.security(token))
                         "/api/auth/recovery/change" -> json(backend.changeRecoveryCode(token))
                         "/api/auth/sessions/revoke-all" -> json(backend.revokeAllSessions(token))
-                        "/api/auth/two-factor" -> { val r=backend.setTwoFactor(token,b.optBoolean("enabled")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/auth/two-factor" -> { val r=backend.setTwoFactor(token,b.optBoolean("enabled"),b.optString("password")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/auth/logout" -> json(backend.logout(token))
                         "/api/profile" -> json(backend.profile(username))
                         "/api/profile/update" -> { val r=backend.updateProfile(token,b.optString("displayName"),b.optString("username")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
