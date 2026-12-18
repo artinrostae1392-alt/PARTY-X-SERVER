@@ -925,6 +925,13 @@ class PartyXBackend(private val root: File) {
                     .put("discardPile", JSONArray().put(first)).put("topCard", first)
                     .put("currentColor", first.substringBefore("|")).put("turnIndex", 0).put("direction", 1)
                     .put("winner", "").put("unoPending", "")
+            } else if (selectedGame == "منچ") {
+                val pieces = JSONObject()
+                for (i in 0 until players.length()) {
+                    pieces.put(players.optString(i), JSONArray().put(-1).put(-1).put(-1).put(-1))
+                }
+                fresh.put("pieces", pieces).put("turnIndex", 0).put("dice", 0).put("rolled", false)
+                    .put("winner", "").put("safeCells", JSONArray(listOf(0, 8, 13, 21, 26, 34, 39, 47)))
             } else if (selectedGame == "اسم و فامیل") {
                 val letters = listOf("آ", "ب", "پ", "ت", "ج", "د", "ر", "س", "ش", "م", "ن")
                 fresh.put("letter", letters[Random.nextInt(letters.size)])
@@ -1007,6 +1014,75 @@ class PartyXBackend(private val root: File) {
             match.put("lastActivityAt", now).put("gameState", current)
             save()
             return@synchronized JSONObject().put("success", true).put("rejoined", true)
+        }
+        if (game == "منچ") {
+            if (current.optString("result").isNotBlank()) return@synchronized JSONObject().put("error", "game_finished")
+            val turnIndex = current.optInt("turnIndex", 0).coerceIn(0, players.length() - 1)
+            if (players.optString(turnIndex) != username) return@synchronized JSONObject().put("error", "not_your_turn")
+            val pieces = current.optJSONObject("pieces") ?: JSONObject()
+            val ownPieces = pieces.optJSONArray(username) ?: JSONArray().put(-1).put(-1).put(-1).put(-1)
+            pieces.put(username, ownPieces)
+            when (action.optString("type")) {
+                "roll_dice" -> {
+                    if (current.optBoolean("rolled", false)) return@synchronized JSONObject().put("error", "already_rolled")
+                    val dice = Random.nextInt(1, 7)
+                    current.put("dice", dice).put("rolled", true)
+                    val canMove = (0 until 4).any { i ->
+                        val position = ownPieces.optInt(i, -1)
+                        if (position < 0) dice == 6 else position + dice <= 57
+                    }
+                    if (!canMove) {
+                        current.put("rolled", false).put("dice", 0)
+                        current.put("turnIndex", (turnIndex + 1) % players.length())
+                        current.put("lastMessage", "حرکت مجاز نداشتی؛ نوبت بعدی.")
+                    }
+                    save()
+                    return@synchronized JSONObject().put("success", true).put("dice", dice).put("canMove", canMove)
+                }
+                "move_piece" -> {
+                    if (!current.optBoolean("rolled", false)) return@synchronized JSONObject().put("error", "roll_first")
+                    val dice = current.optInt("dice", 0)
+                    val pieceIndex = action.optInt("piece", -1)
+                    if (pieceIndex !in 0..3) return@synchronized JSONObject().put("error", "invalid_piece")
+                    val oldPosition = ownPieces.optInt(pieceIndex, -1)
+                    if (oldPosition < 0 && dice != 6) return@synchronized JSONObject().put("error", "need_six_to_start")
+                    val newPosition = if (oldPosition < 0) 0 else oldPosition + dice
+                    if (newPosition > 57) return@synchronized JSONObject().put("error", "move_too_far")
+                    ownPieces.put(pieceIndex, newPosition)
+                    var captured = ""
+                    if (newPosition in 0..51) {
+                        val startOffset = (turnIndex * 13) % 52
+                        val landing = (startOffset + newPosition) % 52
+                        val safe = setOf(0, 8, 13, 21, 26, 34, 39, 47)
+                        if (landing !in safe) {
+                            for (i in 0 until players.length()) {
+                                val opponent = players.optString(i)
+                                if (opponent == username) continue
+                                val opponentPieces = pieces.optJSONArray(opponent) ?: continue
+                                val opponentStart = (i * 13) % 52
+                                for (j in 0 until opponentPieces.length()) {
+                                    val opponentPosition = opponentPieces.optInt(j, -1)
+                                    if (opponentPosition in 0..51 && (opponentStart + opponentPosition) % 52 == landing) {
+                                        opponentPieces.put(j, -1)
+                                        captured = opponent
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val finished = (0 until 4).all { ownPieces.optInt(it, -1) == 57 }
+                    if (finished) {
+                        current.put("result", "won").put("winner", username)
+                    } else {
+                        if (dice != 6) current.put("turnIndex", (turnIndex + 1) % players.length())
+                        current.put("lastMessage", if (captured.isNotBlank()) "یک مهره از $captured به خانه برگشت!" else if (dice == 6) "شش آوردی؛ دوباره تاس بینداز." else "")
+                    }
+                    current.put("dice", 0).put("rolled", false)
+                    save()
+                    return@synchronized JSONObject().put("success", true).put("captured", captured).put("finished", finished)
+                }
+                else -> return@synchronized JSONObject().put("error", "unknown_action")
+            }
         }
         if (game == "اونو") {
             if (current.optString("result").isNotEmpty()) return@synchronized JSONObject().put("error", "game_finished")
