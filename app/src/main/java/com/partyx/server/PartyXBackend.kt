@@ -1624,6 +1624,7 @@ class PartyXBackend(private val root: File) {
         val towers = current.optJSONObject("towers") ?: JSONObject()
         for (i in units.length() - 1 downTo 0) {
             val unit = units.optJSONObject(i) ?: continue
+            if (unit.optInt("hp") <= 0) { units.remove(i); continue }
             if (now < unit.optLong("nextMoveAt", now)) continue
             val side = unit.optInt("side", 0)
             val lane = unit.optInt("lane", 0)
@@ -1640,7 +1641,6 @@ class PartyXBackend(private val root: File) {
                 val enemyUnit = units.optJSONObject(enemyIndex) ?: JSONObject()
                 enemyUnit.put("hp", enemyUnit.optInt("hp") - unit.optInt("damage"))
                 unit.put("hp", unit.optInt("hp") - enemyUnit.optInt("damage"))
-                if (enemyUnit.optInt("hp") <= 0) units.remove(enemyIndex)
                 if (unit.optInt("hp") <= 0) units.remove(i)
                 else unit.put("nextMoveAt", now + 1800L)
             } else {
