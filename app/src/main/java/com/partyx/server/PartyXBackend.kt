@@ -448,7 +448,8 @@ class PartyXBackend(private val root: File) {
         val players = state.getJSONObject("players"); val keys = players.keys(); var count = 0
         while (keys.hasNext()) {
             val p = players.optJSONObject(keys.next()) ?: continue
-            p.put("inventory", JSONArray()).put("equippedFrame", "").put("equippedBadge", ""); count++
+            p.put("inventory", JSONArray()).put("equippedFrame", "").put("equippedBadge", "")
+                .put("equippedGameTheme", "").put("equippedProfileBackground", ""); count++
         }
         save(); JSONObject().put("success", true).put("resetPlayers", count)
     }
@@ -485,8 +486,9 @@ class PartyXBackend(private val root: File) {
         val players = state.getJSONObject("players"); val keys = players.keys(); var count = 0
         while (keys.hasNext()) {
             val p = players.optJSONObject(keys.next()) ?: continue
-            p.put("coins", 0).put("trophies", 0).put("wins", 0).put("losses", 0).put("xp", 0).put("level", 1)
+            p.put("coins", 0).put("gems", 0).put("trophies", 0).put("wins", 0).put("losses", 0).put("xp", 0).put("level", 1)
                 .put("inventory", JSONArray()).put("equippedFrame", "").put("equippedBadge", "")
+                .put("equippedGameTheme", "").put("equippedProfileBackground", "")
             count++
         }
         state.put("rooms", JSONObject()).put("publicQueues", JSONObject()).put("publicMatches", JSONObject())
