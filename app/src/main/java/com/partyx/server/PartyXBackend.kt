@@ -39,6 +39,12 @@ class PartyXBackend(private val root: File) {
         if (!state.has("presence")) state.put("presence", JSONObject())
         if (!state.has("reports")) state.put("reports", JSONArray())
         if (!state.has("nameFamilyDictionary")) state.put("nameFamilyDictionary", JSONObject())
+        if (!state.has("creatureEvent")) state.put("creatureEvent", JSONObject()
+            .put("enabled", true).put("title", "نبرد موجودات").put("currencyName", "جوهر")
+            .put("winReward", 30).put("lossReward", 8).put("upgradeBaseCost", 25)
+            .put("matchDurationSeconds", 180).put("unitCap", 8).put("towerHealth", 900)
+            .put("energyMax", 10).put("energyRegenSeconds", 3))
+        if (!state.has("creaturePlayers")) state.put("creaturePlayers", JSONObject())
         if (!state.has("gameConfig")) state.put("gameConfig", JSONObject()
             .put("maintenanceMode", false)
             .put("newAccountsEnabled", true)
@@ -81,6 +87,61 @@ class PartyXBackend(private val root: File) {
         JSONObject(config.toString()).put("success",true)
     }
     private fun featureEnabled(key: String): Boolean = state.getJSONObject("gameConfig").optBoolean(key,true)
+
+    private fun creatureProfile(name: String): JSONObject {
+        val profiles = state.getJSONObject("creaturePlayers")
+        val key = accountKey(name)
+        return profiles.optJSONObject(key) ?: JSONObject().put("currency", 0)
+            .put("unitLevels", JSONObject().put("guardian", 1).put("archer", 1).put("golem", 1).put("spark", 1))
+            .also { profiles.put(key, it) }
+    }
+
+    fun creatureEventStatus(name: String): JSONObject = synchronized(lock) {
+        JSONObject().put("event", JSONObject(state.getJSONObject("creatureEvent").toString()))
+            .put("profile", JSONObject(creatureProfile(name).toString()))
+    }
+
+    fun upgradeCreature(name: String, unit: String): JSONObject = synchronized(lock) {
+        val costs = mapOf("guardian" to 3, "archer" to 4, "golem" to 6, "spark" to 2)
+        if (!costs.containsKey(unit)) return@synchronized JSONObject().put("error", "unit_invalid")
+        val profile = creatureProfile(name)
+        val levels = profile.getJSONObject("unitLevels")
+        val level = levels.optInt(unit, 1)
+        if (level >= 20) return@synchronized JSONObject().put("error", "max_level")
+        val cost = state.getJSONObject("creatureEvent").optInt("upgradeBaseCost", 25) * level
+        if (profile.optInt("currency") < cost) return@synchronized JSONObject().put("error", "currency_low").put("cost", cost)
+        profile.put("currency", profile.optInt("currency") - cost)
+        levels.put(unit, level + 1)
+        save()
+        JSONObject().put("success", true).put("profile", JSONObject(profile.toString())).put("cost", cost)
+    }
+
+    fun updateCreatureEvent(input: JSONObject): JSONObject = synchronized(lock) {
+        val config = state.getJSONObject("creatureEvent")
+        if (input.has("enabled")) config.put("enabled", input.optBoolean("enabled"))
+        if (input.has("title")) config.put("title", input.optString("title").take(30))
+        if (input.has("currencyName")) config.put("currencyName", input.optString("currencyName").take(20))
+        val limits = mapOf("winReward" to 1000000, "lossReward" to 1000000, "upgradeBaseCost" to 1000000,
+            "matchDurationSeconds" to 900, "unitCap" to 20, "towerHealth" to 5000,
+            "energyMax" to 20, "energyRegenSeconds" to 30)
+        limits.forEach { (key, max) -> if (input.has(key)) config.put(key, input.optInt(key, config.optInt(key)).coerceIn(1, max)) }
+        save()
+        JSONObject(config.toString()).put("success", true)
+    }
+
+    fun resetCreatureEvent(key: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val count = state.getJSONObject("creaturePlayers").length()
+        state.put("creaturePlayers", JSONObject())
+        val matches = state.getJSONObject("publicMatches")
+        val keys = matches.keys()
+        val remove = ArrayList<String>()
+        while (keys.hasNext()) { val id = keys.next(); if (matches.optJSONObject(id)?.optString("game") == "نبرد موجودات") remove.add(id) }
+        remove.forEach { matches.remove(it) }
+        state.getJSONObject("publicQueues").remove("نبرد موجودات")
+        save()
+        JSONObject().put("success", true).put("resetPlayers", count).put("removedMatches", remove.size)
+    }
 
     private fun save() {
         val tempFile = File(stateFile.parentFile, stateFile.name + ".tmp")
@@ -466,6 +527,7 @@ class PartyXBackend(private val root: File) {
         val accountCount = state.getJSONObject("accounts").length()
         val playerCount = state.getJSONObject("players").length()
         state.put("players", JSONObject())
+            .put("creaturePlayers", JSONObject())
             .put("rooms", JSONObject())
             .put("publicQueues", JSONObject())
             .put("publicMatches", JSONObject())
@@ -499,6 +561,7 @@ class PartyXBackend(private val root: File) {
             count++
         }
         state.put("rooms", JSONObject()).put("publicQueues", JSONObject()).put("publicMatches", JSONObject())
+            .put("creaturePlayers", JSONObject())
             .put("clans", JSONObject()).put("groups", JSONObject()).put("socialMessages", JSONArray()).put("codes", JSONObject())
             .put("sessions", JSONObject()).put("presence", JSONObject())
         // A full game reset must revoke every device session, even when accounts are preserved.
@@ -939,6 +1002,18 @@ class PartyXBackend(private val root: File) {
                     .put("discardPile", JSONArray().put(first)).put("topCard", first)
                     .put("currentColor", first.substringBefore("|")).put("turnIndex", 0).put("direction", 1)
                     .put("winner", "").put("unoPending", "")
+            } else if (selectedGame == "نبرد موجودات") {
+                val towers = JSONObject()
+                val energy = JSONObject()
+                for (i in 0 until players.length()) {
+                    val playerName = players.optString(i)
+                    towers.put(playerName, state.getJSONObject("creatureEvent").optInt("towerHealth", 900))
+                    energy.put(playerName, state.getJSONObject("creatureEvent").optInt("energyMax", 10))
+                    creatureProfile(playerName)
+                }
+                fresh.put("towers", towers).put("energy", energy).put("units", JSONArray())
+                    .put("lastTick", System.currentTimeMillis()).put("winner", "")
+                    .put("startedAt", System.currentTimeMillis())
             } else if (selectedGame == "منچ") {
                 val pieces = JSONObject()
                 for (i in 0 until players.length()) {
@@ -957,6 +1032,10 @@ class PartyXBackend(private val root: File) {
             }
             fresh.put("result", "").put("events", JSONArray()).put("leftPlayers", JSONObject())
             match.put("gameState", fresh)
+            save()
+        }
+        if (match.optString("game") == "نبرد موجودات" && gameState.optString("result").isBlank()) {
+            tickCreatureBattle(gameState, players, System.currentTimeMillis())
             save()
         }
         val visibleState = JSONObject(gameState.toString()).put("matchId", matchId).put("game", match.optString("game"))
@@ -1028,6 +1107,40 @@ class PartyXBackend(private val root: File) {
             match.put("lastActivityAt", now).put("gameState", current)
             save()
             return@synchronized JSONObject().put("success", true).put("rejoined", true)
+        }
+        if (game == "نبرد موجودات") {
+            if (current.optString("result").isNotBlank()) return@synchronized JSONObject().put("error", "game_finished")
+            tickCreatureBattle(current, players, System.currentTimeMillis())
+            if (action.optString("type") == "deploy_unit") {
+                val event = state.getJSONObject("creatureEvent")
+                if (!event.optBoolean("enabled", true)) return@synchronized JSONObject().put("error", "event_disabled")
+                val unitType = action.optString("unit")
+                val lane = action.optInt("lane", -1)
+                val definitions = mapOf(
+                    "guardian" to Triple(3, 150, 28), "archer" to Triple(4, 82, 36),
+                    "golem" to Triple(6, 310, 62), "spark" to Triple(2, 48, 55)
+                )
+                val definition = definitions[unitType] ?: return@synchronized JSONObject().put("error", "unit_invalid")
+                if (lane !in 0..2) return@synchronized JSONObject().put("error", "lane_invalid")
+                val units = current.optJSONArray("units") ?: JSONArray().also { current.put("units", it) }
+                if (units.length() >= event.optInt("unitCap", 8) * 2) return@synchronized JSONObject().put("error", "unit_cap")
+                val energy = current.optJSONObject("energy") ?: JSONObject()
+                val currentEnergy = energy.optInt(username, event.optInt("energyMax", 10))
+                if (currentEnergy < definition.first) return@synchronized JSONObject().put("error", "energy_low")
+                val profile = creatureProfile(username)
+                val level = profile.optJSONObject("unitLevels")?.optInt(unitType, 1)?.coerceIn(1, 20) ?: 1
+                val side = if (players.optString(0) == username) 0 else 1
+                units.put(JSONObject().put("owner", username).put("lane", lane).put("side", side)
+                    .put("unit", unitType).put("level", level).put("position", 0.0)
+                    .put("hp", (definition.second * (1.0 + (level - 1) * 0.12)).toInt())
+                    .put("damage", (definition.third * (1.0 + (level - 1) * 0.10)).toInt())
+                    .put("nextMoveAt", System.currentTimeMillis() + 1800L))
+                energy.put(username, currentEnergy - definition.first)
+                current.put("energy", energy).put("units", units)
+                save()
+                return@synchronized JSONObject().put("success", true).put("energy", currentEnergy - definition.first)
+            }
+            return@synchronized JSONObject().put("error", "unknown_action")
         }
         if (game == "منچ") {
             if (current.optString("result").isNotBlank()) return@synchronized JSONObject().put("error", "game_finished")
@@ -1463,6 +1576,12 @@ class PartyXBackend(private val root: File) {
             val playerName = players.optString(i)
             val p = player(playerName)
             val won = winner.isNotBlank() && playerName == winner
+            if (match.optString("game") == "نبرد موجودات") {
+                val eventProfile = creatureProfile(playerName)
+                val event = state.getJSONObject("creatureEvent")
+                val reward = if (won) event.optInt("winReward", 30) else event.optInt("lossReward", 8)
+                eventProfile.put("currency", eventProfile.optInt("currency") + reward)
+            }
             if (won) {
                 p.put("wins", p.optInt("wins") + 1)
                 p.put("coins", p.optInt("coins") + config.optInt("winCoins", 10))
@@ -1480,6 +1599,64 @@ class PartyXBackend(private val root: File) {
             .put("lastActivityAt", System.currentTimeMillis())
         save()
         JSONObject().put("success", true).put("winner", winner).put("draw", winner.isBlank()).put("profiles", updated)
+    }
+
+    private fun tickCreatureBattle(current: JSONObject, players: JSONArray, now: Long) {
+        val event = state.getJSONObject("creatureEvent")
+        val energy = current.optJSONObject("energy") ?: JSONObject()
+        val maxEnergy = event.optInt("energyMax", 10)
+        val regenMs = event.optInt("energyRegenSeconds", 3).coerceAtLeast(1) * 1000L
+        val lastTick = current.optLong("lastTick", now)
+        val regen = ((now - lastTick) / regenMs).toInt().coerceAtLeast(0)
+        if (regen > 0) {
+            for (i in 0 until players.length()) {
+                val name = players.optString(i)
+                energy.put(name, (energy.optInt(name, maxEnergy) + regen).coerceAtMost(maxEnergy))
+            }
+            current.put("lastTick", lastTick + regen * regenMs)
+        }
+        val units = current.optJSONArray("units") ?: JSONArray()
+        val towers = current.optJSONObject("towers") ?: JSONObject()
+        for (i in units.length() - 1 downTo 0) {
+            val unit = units.optJSONObject(i) ?: continue
+            if (now < unit.optLong("nextMoveAt", now)) continue
+            val side = unit.optInt("side", 0)
+            val lane = unit.optInt("lane", 0)
+            val owner = unit.optString("owner")
+            val enemy = players.optString(if (side == 0) 1 else 0)
+            val enemyIndex = (0 until units.length()).firstOrNull { j ->
+                if (j == i) false else {
+                    val other = units.optJSONObject(j) ?: JSONObject()
+                    other.optString("owner") == enemy && other.optInt("lane") == lane &&
+                        kotlin.math.abs(other.optDouble("position") - unit.optDouble("position")) <= 1.1
+                }
+            }
+            if (enemyIndex != null) {
+                val enemyUnit = units.optJSONObject(enemyIndex) ?: JSONObject()
+                enemyUnit.put("hp", enemyUnit.optInt("hp") - unit.optInt("damage"))
+                unit.put("hp", unit.optInt("hp") - enemyUnit.optInt("damage"))
+                if (enemyUnit.optInt("hp") <= 0) units.remove(enemyIndex)
+                if (unit.optInt("hp") <= 0) units.remove(i)
+                else unit.put("nextMoveAt", now + 1800L)
+            } else {
+                val nextPosition = unit.optDouble("position") + 0.65
+                if (nextPosition >= 6.0) {
+                    towers.put(enemy, (towers.optInt(enemy, event.optInt("towerHealth", 900)) - unit.optInt("damage")).coerceAtLeast(0))
+                    units.remove(i)
+                    if (towers.optInt(enemy) <= 0) current.put("result", "won").put("winner", owner)
+                } else unit.put("position", nextPosition).put("nextMoveAt", now + 1800L)
+            }
+        }
+        current.put("energy", energy).put("units", units).put("towers", towers)
+        if (current.optString("result").isBlank() &&
+            now - current.optLong("startedAt", now) >= event.optInt("matchDurationSeconds", 180) * 1000L) {
+            val first = players.optString(0)
+            val second = players.optString(1)
+            val firstHp = towers.optInt(first, 0)
+            val secondHp = towers.optInt(second, 0)
+            val winner = if (firstHp == secondHp) "" else if (firstHp > secondHp) first else second
+            current.put("result", if (winner.isBlank()) "draw" else "won").put("winner", winner)
+        }
     }
 
     private fun isClanMember(clan: JSONObject, username: String): Boolean {
