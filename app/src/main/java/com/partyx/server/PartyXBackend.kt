@@ -50,6 +50,9 @@ class PartyXBackend(private val root: File) {
             .put("rewardsEnabled", true)
             .put("matchWaitSeconds", 20)
             .put("winCoins", 10)
+            .put("lossCoins", 0)
+            .put("winGems", 0)
+            .put("lossGems", 0)
             .put("winXp", 25)
             .put("lossXp", 5)
             .put("winTrophies", 3)
@@ -66,11 +69,14 @@ class PartyXBackend(private val root: File) {
         val boolKeys = listOf("maintenanceMode","newAccountsEnabled","publicMatchmaking","privateRooms","clansEnabled","chatEnabled","shopEnabled","rewardsEnabled")
         boolKeys.forEach { key -> if(input.has(key)) config.put(key,input.optBoolean(key,config.optBoolean(key))) }
         if(input.has("matchWaitSeconds")) config.put("matchWaitSeconds",input.optInt("matchWaitSeconds",20).coerceIn(5,60))
-        if(input.has("winCoins")) config.put("winCoins",input.optInt("winCoins",10).coerceIn(0,1000))
-        if(input.has("winXp")) config.put("winXp",input.optInt("winXp",25).coerceIn(0,1000))
-        if(input.has("lossXp")) config.put("lossXp",input.optInt("lossXp",5).coerceIn(0,1000))
-        if(input.has("winTrophies")) config.put("winTrophies",input.optInt("winTrophies",3).coerceIn(0,100))
-        if(input.has("lossTrophies")) config.put("lossTrophies",input.optInt("lossTrophies",1).coerceIn(0,100))
+        if(input.has("winCoins")) config.put("winCoins",input.optInt("winCoins",10).coerceIn(0,1000000))
+        if(input.has("lossCoins")) config.put("lossCoins",input.optInt("lossCoins",0).coerceIn(0,1000000))
+        if(input.has("winGems")) config.put("winGems",input.optInt("winGems",0).coerceIn(0,1000000))
+        if(input.has("lossGems")) config.put("lossGems",input.optInt("lossGems",0).coerceIn(0,1000000))
+        if(input.has("winXp")) config.put("winXp",input.optInt("winXp",25).coerceIn(0,1000000))
+        if(input.has("lossXp")) config.put("lossXp",input.optInt("lossXp",5).coerceIn(0,1000000))
+        if(input.has("winTrophies")) config.put("winTrophies",input.optInt("winTrophies",3).coerceIn(0,1000000))
+        if(input.has("lossTrophies")) config.put("lossTrophies",input.optInt("lossTrophies",1).coerceIn(0,1000000))
         save()
         JSONObject(config.toString()).put("success",true)
     }
@@ -1745,8 +1751,19 @@ class PartyXBackend(private val root: File) {
         val p=player(name)
         if(!isPrivate) {
             val config=state.getJSONObject("gameConfig")
-            if(won) { p.put("wins",p.optInt("wins")+1).put("coins",p.optInt("coins")+config.optInt("winCoins",10)).put("trophies",p.optInt("trophies")+config.optInt("winTrophies",3)).put("xp",p.optInt("xp")+config.optInt("winXp",25)) }
-            else { p.put("losses",p.optInt("losses")+1).put("trophies",(p.optInt("trophies")-config.optInt("lossTrophies",1)).coerceAtLeast(0)).put("xp",p.optInt("xp")+config.optInt("lossXp",5)) }
+            if(won) {
+                p.put("wins",p.optInt("wins")+1)
+                    .put("coins",p.optInt("coins")+config.optInt("winCoins",10))
+                    .put("gems",p.optInt("gems")+config.optInt("winGems",0))
+                    .put("trophies",p.optInt("trophies")+config.optInt("winTrophies",3))
+                    .put("xp",p.optInt("xp")+config.optInt("winXp",25))
+            } else {
+                p.put("losses",p.optInt("losses")+1)
+                    .put("coins",(p.optInt("coins")-config.optInt("lossCoins",0)).coerceAtLeast(0))
+                    .put("gems",(p.optInt("gems")-config.optInt("lossGems",0)).coerceAtLeast(0))
+                    .put("trophies",(p.optInt("trophies")-config.optInt("lossTrophies",1)).coerceAtLeast(0))
+                    .put("xp",p.optInt("xp")+config.optInt("lossXp",5))
+            }
             p.put("level",1+p.optInt("xp")/100); save()
         }
         JSONObject(p.toString()).put("privateMatch",isPrivate)
