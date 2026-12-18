@@ -1456,7 +1456,7 @@ class PartyXBackend(private val root: File) {
                     .put("drawnBy", "").put("drawnCard", "")
                 current.remove("lastActionMessage")
                 current.put("unoPending", if (hand.length() == 1) username else "")
-                if (hand.length() == 0 && face != "+4") {
+                if (hand.length() == 0) {
                     current.put("result", "won").put("winner", username)
                 } else {
                     val previousColor = currentColor
@@ -1473,8 +1473,10 @@ class PartyXBackend(private val root: File) {
                         "پرش" -> next = (next + direction + players.length()) % players.length()
                         "+2" -> {
                             val target = players.optString(next)
-                            current.put("pendingDrawTwo", JSONObject().put("attacker", username).put("target", target))
-                            current.put("lastActionMessage", "$target باید دو کارت بردارد یا با سپر دفاع کند.")
+                            val targetHand = hands.optJSONArray(target) ?: JSONArray()
+                            repeat(2) { val picked = drawOne(); if (picked.isNotBlank()) targetHand.put(picked) }
+                            next = (next + direction + players.length()) % players.length()
+                            current.put("lastActionMessage", "$target کارت +۲ دریافت کرد؛ دو کارت به‌صورت خودکار برداشت و نوبتش رد شد.")
                         }
                         "+4" -> {
                             val target = players.optString(next)
