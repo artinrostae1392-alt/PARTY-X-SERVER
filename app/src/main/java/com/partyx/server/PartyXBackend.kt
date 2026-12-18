@@ -1414,6 +1414,16 @@ class PartyXBackend(private val root: File) {
                 val selectedColor = if (needsColor) action.optString("wildColor") else if (color == "ویژه") currentColor else color
                 if (needsColor && selectedColor !in listOf("قرمز", "آبی", "سبز", "زرد"))
                     return@synchronized JSONObject().put("error", "choose_wild_color")
+                if (face == "روح" || face == "هدف" || face == "ایکس‌ری") {
+                    val target = action.optString("target")
+                    val opponents = (0 until players.length()).map { players.optString(it) }.filter { it != username }
+                    if (target !in opponents) return@synchronized JSONObject().put("error", "target_invalid")
+                    if (face == "روح") {
+                        val minimum = opponents.minOfOrNull { hands.optJSONArray(it)?.length() ?: 0 } ?: 0
+                        if ((hands.optJSONArray(target)?.length() ?: 0) != minimum)
+                            return@synchronized JSONObject().put("error", "ghost_target_must_have_fewest")
+                    }
+                }
                 hand.remove(handIndex)
                 discard.put(card)
                 current.put("topCard", card).put("currentColor", selectedColor)
