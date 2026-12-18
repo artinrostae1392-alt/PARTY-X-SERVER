@@ -662,7 +662,7 @@ class PartyXBackend(private val root: File) {
         if(!featureEnabled("privateRooms") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val rooms = state.getJSONObject("rooms"); var code: String
         do { code = Random.nextInt(100000,1000000).toString() } while (rooms.has(code))
-        val room = JSONObject().put("code",code).put("host",cleanName(name)).put("game",game.take(40)).put("players",JSONArray().put(cleanName(name))).put("createdAt",System.currentTimeMillis())
+        val room = JSONObject().put("code",code).put("host",cleanName(name)).put("game",game.take(40)).put("players",JSONArray().put(cleanName(name))).put("ready",JSONArray()).put("createdAt",System.currentTimeMillis())
         rooms.put(code,room); save(); JSONObject(room.toString())
     }
     fun joinRoom(codeInput: String, name: String): JSONObject = synchronized(lock) {
@@ -670,7 +670,50 @@ class PartyXBackend(private val root: File) {
         if (!rooms.has(code)) return@synchronized JSONObject().put("error","room_not_found")
         val room=rooms.getJSONObject(code); val players=room.getJSONArray("players"); val username=cleanName(name)
         var exists=false; for(i in 0 until players.length()) if(players.optString(i)==username) exists=true
-        if(!exists) players.put(username); save(); JSONObject(room.toString())
+        if(!exists) players.put(username)
+        if (!room.has("ready")) room.put("ready", JSONArray())
+        save(); JSONObject(room.toString())
+    }
+    fun roomInfo(codeInput: String): JSONObject = synchronized(lock) {
+        val code = codeInput.filter(Char::isDigit).take(6)
+        val rooms = state.getJSONObject("rooms")
+        if (!rooms.has(code)) return@synchronized JSONObject().put("error", "room_not_found")
+        JSONObject(rooms.getJSONObject(code).toString())
+    }
+    fun setRoomReady(codeInput: String, name: String, ready: Boolean): JSONObject = synchronized(lock) {
+        val code = codeInput.filter(Char::isDigit).take(6)
+        val rooms = state.getJSONObject("rooms")
+        if (!rooms.has(code)) return@synchronized JSONObject().put("error", "room_not_found")
+        val room = rooms.getJSONObject(code)
+        val username = cleanName(name)
+        val players = room.optJSONArray("players") ?: JSONArray()
+        if ((0 until players.length()).none { players.optString(it) == username }) return@synchronized JSONObject().put("error", "not_room_member")
+        val readyList = room.optJSONArray("ready") ?: JSONArray().also { room.put("ready", it) }
+        val updated = JSONArray()
+        for (i in 0 until readyList.length()) if (readyList.optString(i) != username) updated.put(readyList.optString(i))
+        if (ready) updated.put(username)
+        room.put("ready", updated)
+        save()
+        JSONObject(room.toString())
+    }
+    fun leaveRoom(codeInput: String, name: String): JSONObject = synchronized(lock) {
+        val code = codeInput.filter(Char::isDigit).take(6)
+        val rooms = state.getJSONObject("rooms")
+        if (!rooms.has(code)) return@synchronized JSONObject().put("success", true)
+        val room = rooms.getJSONObject(code)
+        val username = cleanName(name)
+        val players = room.optJSONArray("players") ?: JSONArray()
+        val remaining = JSONArray()
+        for (i in 0 until players.length()) if (players.optString(i) != username) remaining.put(players.optString(i))
+        val ready = room.optJSONArray("ready") ?: JSONArray()
+        val remainingReady = JSONArray()
+        for (i in 0 until ready.length()) if (ready.optString(i) != username) remainingReady.put(ready.optString(i))
+        if (remaining.length() == 0) rooms.remove(code) else {
+            room.put("players", remaining).put("ready", remainingReady)
+            if (room.optString("host") == username) room.put("host", remaining.optString(0))
+        }
+        save()
+        JSONObject().put("success", true)
     }
     fun joinPublicQueue(
         name: String,
