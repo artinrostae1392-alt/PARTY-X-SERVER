@@ -1078,16 +1078,29 @@ class MainActivity : ComponentActivity() {
                                             val archive=File(dir,release.optString("apkFile","release-"+code+".apk"))
                                             if(active) {
                                                 val current=File(dir,"latest.json")
-                                                if(current.isFile && JSONObject(current.readText()).optInt("versionCode")==code) { File(dir,"latest.apk").delete(); current.delete() }
+                                                if(current.isFile && JSONObject(current.readText()).optInt("versionCode")==code) {
+                                                    val latestApk=File(dir,"latest.apk")
+                                                    if(latestApk.exists() && !latestApk.delete()) error("حذف فایل نسخه فعال ناموفق بود.")
+                                                    if(!current.delete()) error("حذف اطلاعات نسخه فعال ناموفق بود.")
+                                                }
                                                 release.put("active",false).put("forceUpdate",false)
-                                                publishMessage="نسخه "+release.optString("versionName")+" غیرفعال شد؛ دیگر به بازیکنان پیشنهاد نمی‌شود و اجباری نیست."
+                                                publishMessage="نسخه "+release.optString("versionName")+" غیرفعال شد؛ فایل به‌روزرسانی فعال نیست و هیچ اجباری برای نصب آن وجود ندارد."
                                             } else {
                                                 if(!archive.isFile) error("فایل APK آرشیو این نسخه پیدا نشد.")
-                                                archive.copyTo(File(dir,"latest.apk"),overwrite=true)
-                                                File(dir,"latest.json").writeText(JSONObject().put("versionName",release.optString("versionName")).put("versionCode",code).put("notes",release.optString("notes")).put("forceUpdate",release.optBoolean("forceUpdate",false)).put("apkPath","/update/latest.apk").toString(),Charsets.UTF_8)
-                                                publishedVersions.forEach { item -> if(item.optInt("versionCode") != code) item.put("active",false) }
+                                                val latestApk=File(dir,"latest.apk")
+                                                val tempApk=File(dir,"latest.apk.tmp")
+                                                archive.copyTo(tempApk,overwrite=true)
+                                                if(latestApk.exists() && !latestApk.delete()) error("جایگزینی فایل نسخه فعال ناموفق بود.")
+                                                if(!tempApk.renameTo(latestApk)) error("آماده‌سازی فایل نسخه فعال ناموفق بود.")
+                                                val manifest=JSONObject().put("versionName",release.optString("versionName")).put("versionCode",code).put("notes",release.optString("notes")).put("forceUpdate",release.optBoolean("forceUpdate",false)).put("apkPath","/update/latest.apk")
+                                                val tempManifest=File(dir,"latest.json.tmp")
+                                                tempManifest.writeText(manifest.toString(),Charsets.UTF_8)
+                                                val currentManifest=File(dir,"latest.json")
+                                                if(currentManifest.exists() && !currentManifest.delete()) error("جایگزینی اطلاعات نسخه فعال ناموفق بود.")
+                                                if(!tempManifest.renameTo(currentManifest)) error("ثبت اطلاعات نسخه فعال ناموفق بود.")
+                                                publishedVersions.forEach { item -> item.put("active",item.optInt("versionCode")==code) }
                                                 release.put("active",true)
-                                                publishMessage="نسخه "+release.optString("versionName")+" دوباره فعال شد."
+                                                publishMessage="نسخه "+release.optString("versionName")+" فعال شد؛ سیاست آپدیت آن "+(if(release.optBoolean("forceUpdate",false)) "اجباری" else "اختیاری")+" است."
                                             }
                                             val all=JSONArray(); publishedVersions.forEach{all.put(it)}
                                             File(dir,"releases.json").writeText(all.toString(),Charsets.UTF_8)
@@ -1109,7 +1122,7 @@ class MainActivity : ComponentActivity() {
                                             publishedVersions=publishedVersions.map{JSONObject(it.toString())}
                                             publishMessage=if(required) "آپدیت نسخه "+release.optString("versionName")+" اجباری شد." else "آپدیت نسخه "+release.optString("versionName")+" اختیاری شد."
                                         } catch(e:Exception) { publishMessage="تغییر سیاست آپدیت ناموفق بود: "+(e.message?: "خطا") }
-                                    }) { Text(if(release.optBoolean("forceUpdate",false)) "اجباری • تغییر به اختیاری" else "اختیاری • تغییر به اجباری",color=if(release.optBoolean("forceUpdate",false)) Color(0xFFFFC46B) else Gold,fontSize=10.sp) }
+                                    },enabled=active || !release.optBoolean("active",false)) { Text(if(release.optBoolean("forceUpdate",false)) "اجباری • تغییر به اختیاری" else "اختیاری • تغییر به اجباری",color=if(release.optBoolean("forceUpdate",false)) Color(0xFFFFC46B) else Gold,fontSize=10.sp) }
                                 }
                                 Text(release.optString("notes"),color=MutedColor,fontSize=10.sp,maxLines=2)
                                 Text(if(!active) "وضعیت: غیرفعال؛ آپدیت لازم نیست" else if(release.optBoolean("forceUpdate",false)) "سیاست: نصب اجباری" else "سیاست: اختیاری",color=MutedColor,fontSize=9.sp)
