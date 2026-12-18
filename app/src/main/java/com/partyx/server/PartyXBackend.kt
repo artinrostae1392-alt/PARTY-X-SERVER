@@ -96,7 +96,7 @@ class PartyXBackend(private val root: File) {
         val profiles = state.getJSONObject("creaturePlayers")
         val key = accountKey(name)
         return profiles.optJSONObject(key) ?: JSONObject().put("currency", 0)
-            .put("unitLevels", JSONObject().put("guardian", 1).put("archer", 1).put("golem", 1).put("spark", 1))
+            .put("unitLevels", JSONObject().put("guardian", 1).put("archer", 1).put("golem", 1).put("spark", 1).put("assassin", 1).put("bomber", 1))
             .also { profiles.put(key, it) }
     }
 
@@ -109,7 +109,7 @@ class PartyXBackend(private val root: File) {
 
     fun upgradeCreature(name: String, unit: String): JSONObject = synchronized(lock) {
         if (!state.getJSONObject("creatureEvent").optBoolean("enabled", true)) return@synchronized JSONObject().put("error", "event_disabled")
-        val costs = mapOf("guardian" to 3, "archer" to 4, "golem" to 6, "spark" to 2)
+        val costs = mapOf("guardian" to 3, "archer" to 4, "golem" to 6, "spark" to 2, "assassin" to 3, "bomber" to 5)
         if (!costs.containsKey(unit)) return@synchronized JSONObject().put("error", "unit_invalid")
         val profile = creatureProfile(name)
         val levels = profile.getJSONObject("unitLevels")
@@ -134,7 +134,9 @@ class PartyXBackend(private val root: File) {
             "guardianCost" to 10, "guardianHp" to 1000, "guardianDamage" to 500,
             "archerCost" to 10, "archerHp" to 1000, "archerDamage" to 500,
             "golemCost" to 10, "golemHp" to 1000, "golemDamage" to 500,
-            "sparkCost" to 10, "sparkHp" to 1000, "sparkDamage" to 500)
+            "sparkCost" to 10, "sparkHp" to 1000, "sparkDamage" to 500,
+            "assassinCost" to 10, "assassinHp" to 1000, "assassinDamage" to 500,
+            "bomberCost" to 10, "bomberHp" to 1000, "bomberDamage" to 500)
         limits.forEach { (key, max) -> if (input.has(key)) config.put(key, input.optInt(key, config.optInt(key)).coerceIn(1, max)) }
         save()
         JSONObject(config.toString()).put("success", true)
@@ -1027,7 +1029,8 @@ class PartyXBackend(private val root: File) {
                 val eventConfig = state.getJSONObject("creatureEvent")
                 val unitCosts = JSONObject().put("guardian",eventConfig.optInt("guardianCost",3))
                     .put("archer",eventConfig.optInt("archerCost",4)).put("golem",eventConfig.optInt("golemCost",6))
-                    .put("spark",eventConfig.optInt("sparkCost",2))
+                    .put("spark",eventConfig.optInt("sparkCost",2)).put("assassin",eventConfig.optInt("assassinCost",3))
+                    .put("bomber",eventConfig.optInt("bomberCost",5))
                 fresh.put("towers", towers).put("towerMax", eventConfig.optInt("towerHealth", 900))
                     .put("unitCosts", unitCosts).put("energy", energy).put("units", JSONArray())
                     .put("lastTick", System.currentTimeMillis()).put("winner", "")
@@ -1138,7 +1141,9 @@ class PartyXBackend(private val root: File) {
                     "guardian" to Triple(event.optInt("guardianCost",3), event.optInt("guardianHp",150), event.optInt("guardianDamage",28)),
                     "archer" to Triple(event.optInt("archerCost",4), event.optInt("archerHp",82), event.optInt("archerDamage",36)),
                     "golem" to Triple(event.optInt("golemCost",6), event.optInt("golemHp",310), event.optInt("golemDamage",62)),
-                    "spark" to Triple(event.optInt("sparkCost",2), event.optInt("sparkHp",48), event.optInt("sparkDamage",55))
+                    "spark" to Triple(event.optInt("sparkCost",2), event.optInt("sparkHp",48), event.optInt("sparkDamage",55)),
+                    "assassin" to Triple(event.optInt("assassinCost",3), event.optInt("assassinHp",65), event.optInt("assassinDamage",80)),
+                    "bomber" to Triple(event.optInt("bomberCost",5), event.optInt("bomberHp",70), event.optInt("bomberDamage",110))
                 )
                 val definition = definitions[unitType] ?: return@synchronized JSONObject().put("error", "unit_invalid")
                 if (lane !in 0..2) return@synchronized JSONObject().put("error", "lane_invalid")
