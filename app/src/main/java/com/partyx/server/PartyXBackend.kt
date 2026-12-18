@@ -1018,17 +1018,16 @@ class PartyXBackend(private val root: File) {
                 repeat(4) { deck.add("ویژه|سفید") }
                 deck.shuffle()
                 val hands = JSONObject()
+                // Card faces are unique across ALL starting hands, not just within one hand.
                 val dealtFaces = mutableSetOf<String>()
                 for (i in 0 until players.length()) {
                     val hand = JSONArray()
-                    repeat(7) {
-                        if (deck.isNotEmpty()) {
-                            val uniqueIndex = deck.indexOfFirst { it !in dealtFaces }
-                            val selectedIndex = if (uniqueIndex >= 0) uniqueIndex else deck.lastIndex
-                            val selected = deck.removeAt(selectedIndex)
-                            hand.put(selected)
-                            dealtFaces.add(selected)
-                        }
+                    for (dealIndex in 0 until 7) {
+                        val uniqueIndex = deck.indexOfFirst { it !in dealtFaces }
+                        if (uniqueIndex < 0) break
+                        val selected = deck.removeAt(uniqueIndex)
+                        hand.put(selected)
+                        dealtFaces.add(selected)
                     }
                     hands.put(players.optString(i), hand)
                 }
@@ -1287,10 +1286,13 @@ class PartyXBackend(private val root: File) {
                     val activeHand = hands.optJSONArray(players.optString(p)) ?: continue
                     for (h in 0 until activeHand.length()) cardsInHands.add(activeHand.optString(h))
                 }
-                val uniqueIndex = (drawPile.length() - 1 downTo 0).firstOrNull { drawPile.optString(it) !in cardsInHands }
-                val selectedIndex = uniqueIndex ?: (drawPile.length() - 1)
-                val card = drawPile.optString(selectedIndex)
-                drawPile.remove(selectedIndex)
+                // Never fall back to a duplicate face. If no distinct face is available,
+                // leave the pile untouched and report no drawable card.
+                val uniqueIndex = (drawPile.length() - 1 downTo 0).firstOrNull {
+                    drawPile.optString(it) !in cardsInHands
+                } ?: return ""
+                val card = drawPile.optString(uniqueIndex)
+                drawPile.remove(uniqueIndex)
                 return card
             }
             val pendingUno = current.optString("unoPending", "")
