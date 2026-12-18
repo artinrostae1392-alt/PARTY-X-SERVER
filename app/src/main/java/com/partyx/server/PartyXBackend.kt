@@ -49,6 +49,11 @@ class PartyXBackend(private val root: File) {
             .put("golemCost", 6).put("golemHp", 310).put("golemDamage", 62)
             .put("sparkCost", 2).put("sparkHp", 48).put("sparkDamage", 55))
         if (!state.has("creaturePlayers")) state.put("creaturePlayers", JSONObject())
+        val creatureConfig = state.getJSONObject("creatureEvent")
+        listOf("assassinCost" to 3, "assassinHp" to 65, "assassinDamage" to 80,
+            "bomberCost" to 5, "bomberHp" to 70, "bomberDamage" to 110).forEach { (key, value) ->
+            if (!creatureConfig.has(key)) creatureConfig.put(key, value)
+        }
         if (!state.has("gameConfig")) state.put("gameConfig", JSONObject()
             .put("maintenanceMode", false)
             .put("newAccountsEnabled", true)
