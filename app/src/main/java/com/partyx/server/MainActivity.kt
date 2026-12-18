@@ -1073,12 +1073,12 @@ class MainActivity : ComponentActivity() {
                                             if(active) {
                                                 val current=File(dir,"latest.json")
                                                 if(current.isFile && JSONObject(current.readText()).optInt("versionCode")==code) { File(dir,"latest.apk").delete(); current.delete() }
-                                                release.put("active",false)
-                                                publishMessage="نسخه "+release.optString("versionName")+" غیرفعال شد."
+                                                release.put("active",false).put("forceUpdate",false)
+                                                publishMessage="نسخه "+release.optString("versionName")+" غیرفعال شد؛ دیگر به بازیکنان پیشنهاد نمی‌شود و اجباری نیست."
                                             } else {
                                                 if(!archive.isFile) error("فایل APK آرشیو این نسخه پیدا نشد.")
                                                 archive.copyTo(File(dir,"latest.apk"),overwrite=true)
-                                                File(dir,"latest.json").writeText(JSONObject().put("versionName",release.optString("versionName")).put("versionCode",code).put("notes",release.optString("notes")).put("forceUpdate",release.optBoolean("forceUpdate")).put("apkPath","/update/latest.apk").toString(),Charsets.UTF_8)
+                                                File(dir,"latest.json").writeText(JSONObject().put("versionName",release.optString("versionName")).put("versionCode",code).put("notes",release.optString("notes")).put("forceUpdate",release.optBoolean("forceUpdate",false)).put("apkPath","/update/latest.apk").toString(),Charsets.UTF_8)
                                                 release.put("active",true)
                                                 publishMessage="نسخه "+release.optString("versionName")+" دوباره فعال شد."
                                             }
@@ -1087,8 +1087,25 @@ class MainActivity : ComponentActivity() {
                                             publishedVersions=publishedVersions.map{JSONObject(it.toString())}
                                         } catch(e:Exception) { publishMessage="تغییر وضعیت ناموفق بود: "+(e.message?: "خطا") }
                                     }) { Text(if(active) "غیرفعال‌سازی" else "فعال‌سازی",color=if(active) Color(0xFFFF987F) else Gold) }
+                                    TextButton(onClick={
+                                        try {
+                                            val required=!release.optBoolean("forceUpdate",false)
+                                            release.put("forceUpdate",required)
+                                            val dir=File(context.filesDir,"updates")
+                                            val current=File(dir,"latest.json")
+                                            if(active && current.isFile && JSONObject(current.readText()).optInt("versionCode")==code) {
+                                                val manifest=JSONObject(current.readText()).put("forceUpdate",required)
+                                                current.writeText(manifest.toString(),Charsets.UTF_8)
+                                            }
+                                            val all=JSONArray(); publishedVersions.forEach{all.put(it)}
+                                            File(dir,"releases.json").writeText(all.toString(),Charsets.UTF_8)
+                                            publishedVersions=publishedVersions.map{JSONObject(it.toString())}
+                                            publishMessage=if(required) "آپدیت نسخه "+release.optString("versionName")+" اجباری شد." else "آپدیت نسخه "+release.optString("versionName")+" اختیاری شد."
+                                        } catch(e:Exception) { publishMessage="تغییر سیاست آپدیت ناموفق بود: "+(e.message?: "خطا") }
+                                    }) { Text(if(release.optBoolean("forceUpdate",false)) "اجباری • تغییر به اختیاری" else "اختیاری • تغییر به اجباری",color=if(release.optBoolean("forceUpdate",false)) Color(0xFFFFC46B) else Gold,fontSize=10.sp) }
                                 }
                                 Text(release.optString("notes"),color=MutedColor,fontSize=10.sp,maxLines=2)
+                                Text(if(release.optBoolean("forceUpdate",false)) "سیاست: نصب اجباری" else "سیاست: اختیاری / غیرفعال",color=MutedColor,fontSize=9.sp)
                             }
                         }
                     }
