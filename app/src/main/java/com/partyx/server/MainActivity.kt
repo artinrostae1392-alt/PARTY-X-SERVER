@@ -120,6 +120,9 @@ class MainActivity : ComponentActivity() {
     var allClans by remember { mutableStateOf(listOf<JSONObject>()) }
     var gameConfig by remember { mutableStateOf(JSONObject()) }
     var configMessage by remember { mutableStateOf("") }
+    var creatureEventConfig by remember { mutableStateOf(JSONObject().put("enabled",true).put("title","نبرد موجودات").put("currencyName","جوهر").put("winReward",30).put("lossReward",8).put("upgradeBaseCost",25).put("matchDurationSeconds",180).put("unitCap",8).put("towerHealth",900).put("energyMax",10).put("energyRegenSeconds",3)) }
+    var creatureEventMessage by remember { mutableStateOf("") }
+    var creatureEventResetConfirm by remember { mutableStateOf(false) }
     var supportRecipient by remember { mutableStateOf("") }
     var supportText by remember { mutableStateOf("") }
     var supportInboxRows by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -197,6 +200,11 @@ class MainActivity : ComponentActivity() {
         if(page=="تنظیمات بازی" && running) {
             gameConfig=httpServer?.gameConfig() ?: JSONObject()
             configMessage=""
+        }
+        if(page=="رویدادها" && running) {
+            creatureEventConfig=httpServer?.creatureEventConfig() ?: creatureEventConfig
+            creatureEventMessage=""
+            creatureEventResetConfirm=false
         }
         if(page=="پشتیبانی رسمی" && running) {
             supportInboxRows=httpServer?.supportInbox(httpServer!!.adminKey())?.optJSONArray("messages")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
@@ -678,6 +686,72 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
+                "رویدادها" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(11.dp)) {
+                        Text("مدیریت رویداد نبرد موجودات",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("تمام تنظیمات، پاداش‌ها، ارز اختصاصی و ریست پیشرفت این بازی فقط از همین بخش کنترل می‌شود.",color=MutedColor,fontSize=11.sp)
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("فعال بودن رویداد",color=Cream,fontWeight=FontWeight.Bold)
+                                Text("با خاموش‌کردن، ورود بازیکنان جدید و استفاده از ارتقا متوقف می‌شود.",color=MutedColor,fontSize=10.sp)
+                            }
+                            Switch(checked=creatureEventConfig.optBoolean("enabled",true),onCheckedChange={v -> creatureEventConfig=JSONObject(creatureEventConfig.toString()).put("enabled",v)})
+                        }
+                        OutlinedTextField(value=creatureEventConfig.optString("title","نبرد موجودات"),onValueChange={v -> creatureEventConfig=JSONObject(creatureEventConfig.toString()).put("title",v.take(30))},label={Text("نام رویداد")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(value=creatureEventConfig.optString("currencyName","جوهر"),onValueChange={v -> creatureEventConfig=JSONObject(creatureEventConfig.toString()).put("currencyName",v.take(20))},label={Text("نام پول اختصاصی")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        val eventNumbers=listOf(
+                            "winReward" to "پاداش برد با ارز رویداد",
+                            "lossReward" to "پاداش حضور/باخت",
+                            "upgradeBaseCost" to "هزینه پایه ارتقای موجود",
+                            "matchDurationSeconds" to "مدت نبرد (ثانیه)",
+                            "unitCap" to "حداکثر واحد هم‌زمان هر بازیکن",
+                            "towerHealth" to "سلامت برج",
+                            "energyMax" to "حداکثر انرژی نبرد",
+                            "energyRegenSeconds" to "زمان بازیابی هر انرژی (ثانیه)"
+                        )
+                        eventNumbers.forEach { (key,label) ->
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                Text(label,color=Cream,fontSize=11.sp,modifier=Modifier.weight(1f))
+                                OutlinedTextField(value=creatureEventConfig.optInt(key,0).toString(),onValueChange={raw ->
+                                    val max=if(key=="matchDurationSeconds") 900 else if(key=="unitCap") 20 else if(key=="towerHealth") 5000 else if(key=="energyMax") 20 else if(key=="energyRegenSeconds") 30 else 1000000
+                                    val value=(raw.filter{it.isDigit()}.take(7).toIntOrNull() ?: 0).coerceIn(1,max)
+                                    creatureEventConfig=JSONObject(creatureEventConfig.toString()).put(key,value)
+                                },modifier=Modifier.width(116.dp),singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),textStyle=androidx.compose.ui.text.TextStyle(color=Cream,fontSize=13.sp))
+                            }
+                        }
+                        Button(onClick={
+                            val server=httpServer
+                            if(server==null || !running) creatureEventMessage="برای ذخیره تنظیمات رویداد، سرور را روشن کن."
+                            else {
+                                val result=server.updateCreatureEvent(creatureEventConfig)
+                                if(result.optBoolean("success")) { creatureEventConfig=result; creatureEventMessage="تنظیمات رویداد روی سرور ذخیره شد." }
+                                else creatureEventMessage="ذخیره تنظیمات رویداد ناموفق بود."
+                            }
+                        },enabled=running && httpServer!=null,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ذخیره تنظیمات رویداد") }
+                        Surface(color=Color(0xFF2C2116),shape=RoundedCornerShape(18.dp),border=BorderStroke(1.dp,Color(0xFFFFCF57).copy(alpha=.55f)),modifier=Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(13.dp)) {
+                                Text("ریست پیشرفت همین رویداد",color=Color(0xFFFFD98A),fontWeight=FontWeight.Black,fontSize=15.sp)
+                                Text("ارز اختصاصی و سطح ارتقای موجودات تمام بازیکنان پاک می‌شود و نبردهای فعال این رویداد بسته می‌شوند. حساب‌ها، سکه‌های اصلی و سایر بخش‌های PARTY X دست‌نخورده می‌مانند.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=6.dp))
+                                Button(onClick={
+                                    if(!creatureEventResetConfirm) creatureEventResetConfirm=true
+                                    else {
+                                        val server=httpServer
+                                        if(server==null || !running) creatureEventMessage="سرور خاموش است."
+                                        else {
+                                            val result=server.resetCreatureEvent(server.adminKey())
+                                            creatureEventMessage=if(result.optBoolean("success")) "ریست رویداد انجام شد؛ " + result.optInt("resetPlayers") + " پروفایل رویداد پاک شد." else "ریست رویداد انجام نشد."
+                                        }
+                                        creatureEventResetConfirm=false
+                                    }
+                                },enabled=running && httpServer!=null,modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB63D32),contentColor=Color.White)) {
+                                    Text(if(creatureEventResetConfirm) "تأیید نهایی ریست رویداد" else "بازنشانی ارز و ارتقاهای رویداد")
+                                }
+                            }
+                        }
+                        if(creatureEventMessage.isNotBlank()) Text(creatureEventMessage,color=Gold,fontSize=11.sp)
+                        TextButton(onClick={creatureEventResetConfirm=false;page="خانه"},modifier=Modifier.fillMaxWidth()) { Text("بازگشت",color=Gold) }
+                    }
+                }
                 "ریست بازی" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1145,7 +1219,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Router,"آدرس‌های رسمی",Color(0xFF42A5F5)){page="آدرس‌های رسمی"}
-                                Spacer(Modifier.weight(1f))
+                                ServerTile(Icons.Default.EmojiEvents,"رویدادها",Color(0xFFB58BFF)){page="رویدادها"}
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Flag,"گزارش‌ها",Color(0xFFE28B7A)){page="گزارش‌ها"}
