@@ -43,7 +43,11 @@ class PartyXBackend(private val root: File) {
             .put("enabled", true).put("title", "نبرد موجودات").put("currencyName", "جوهر")
             .put("winReward", 30).put("lossReward", 8).put("upgradeBaseCost", 25)
             .put("matchDurationSeconds", 180).put("unitCap", 8).put("towerHealth", 900)
-            .put("energyMax", 10).put("energyRegenSeconds", 3))
+            .put("energyMax", 10).put("energyRegenSeconds", 3)
+            .put("guardianCost", 3).put("guardianHp", 150).put("guardianDamage", 28)
+            .put("archerCost", 4).put("archerHp", 82).put("archerDamage", 36)
+            .put("golemCost", 6).put("golemHp", 310).put("golemDamage", 62)
+            .put("sparkCost", 2).put("sparkHp", 48).put("sparkDamage", 55))
         if (!state.has("creaturePlayers")) state.put("creaturePlayers", JSONObject())
         if (!state.has("gameConfig")) state.put("gameConfig", JSONObject()
             .put("maintenanceMode", false)
@@ -126,7 +130,11 @@ class PartyXBackend(private val root: File) {
         if (input.has("currencyName")) config.put("currencyName", input.optString("currencyName").take(20))
         val limits = mapOf("winReward" to 1000000, "lossReward" to 1000000, "upgradeBaseCost" to 1000000,
             "matchDurationSeconds" to 900, "unitCap" to 20, "towerHealth" to 5000,
-            "energyMax" to 20, "energyRegenSeconds" to 30)
+            "energyMax" to 20, "energyRegenSeconds" to 30,
+            "guardianCost" to 10, "guardianHp" to 1000, "guardianDamage" to 500,
+            "archerCost" to 10, "archerHp" to 1000, "archerDamage" to 500,
+            "golemCost" to 10, "golemHp" to 1000, "golemDamage" to 500,
+            "sparkCost" to 10, "sparkHp" to 1000, "sparkDamage" to 500)
         limits.forEach { (key, max) -> if (input.has(key)) config.put(key, input.optInt(key, config.optInt(key)).coerceIn(1, max)) }
         save()
         JSONObject(config.toString()).put("success", true)
@@ -1123,8 +1131,10 @@ class PartyXBackend(private val root: File) {
                 val unitType = action.optString("unit")
                 val lane = action.optInt("lane", -1)
                 val definitions = mapOf(
-                    "guardian" to Triple(3, 150, 28), "archer" to Triple(4, 82, 36),
-                    "golem" to Triple(6, 310, 62), "spark" to Triple(2, 48, 55)
+                    "guardian" to Triple(event.optInt("guardianCost",3), event.optInt("guardianHp",150), event.optInt("guardianDamage",28)),
+                    "archer" to Triple(event.optInt("archerCost",4), event.optInt("archerHp",82), event.optInt("archerDamage",36)),
+                    "golem" to Triple(event.optInt("golemCost",6), event.optInt("golemHp",310), event.optInt("golemDamage",62)),
+                    "spark" to Triple(event.optInt("sparkCost",2), event.optInt("sparkHp",48), event.optInt("sparkDamage",55))
                 )
                 val definition = definitions[unitType] ?: return@synchronized JSONObject().put("error", "unit_invalid")
                 if (lane !in 0..2) return@synchronized JSONObject().put("error", "lane_invalid")
