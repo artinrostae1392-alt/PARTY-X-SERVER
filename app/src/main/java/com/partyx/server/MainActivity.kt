@@ -1044,7 +1044,13 @@ class MainActivity : ComponentActivity() {
                                 val historyFile=File(dir,"releases.json")
                                 val history=try{if(historyFile.isFile) JSONArray(historyFile.readText()) else JSONArray()}catch(_:Exception){JSONArray()}
                                 val updated=JSONArray()
-                                for(i in 0 until history.length()){val row=history.optJSONObject(i)?:continue;if(row.optInt("versionCode")!=code)updated.put(row)}
+                                for(i in 0 until history.length()){
+                                    val row=history.optJSONObject(i)?:continue
+                                    if(row.optInt("versionCode")!=code) {
+                                        row.put("active",false)
+                                        updated.put(row)
+                                    }
+                                }
                                 updated.put(JSONObject().put("versionName",versionName.trim()).put("versionCode",code).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("active",true).put("apkFile",archive.name).put("publishedAt",System.currentTimeMillis()))
                                 historyFile.writeText(updated.toString(),Charsets.UTF_8)
                                 publishedVersions=(0 until updated.length()).mapNotNull{updated.optJSONObject(it)}.reversed()
@@ -1079,6 +1085,7 @@ class MainActivity : ComponentActivity() {
                                                 if(!archive.isFile) error("فایل APK آرشیو این نسخه پیدا نشد.")
                                                 archive.copyTo(File(dir,"latest.apk"),overwrite=true)
                                                 File(dir,"latest.json").writeText(JSONObject().put("versionName",release.optString("versionName")).put("versionCode",code).put("notes",release.optString("notes")).put("forceUpdate",release.optBoolean("forceUpdate",false)).put("apkPath","/update/latest.apk").toString(),Charsets.UTF_8)
+                                                publishedVersions.forEach { item -> if(item.optInt("versionCode") != code) item.put("active",false) }
                                                 release.put("active",true)
                                                 publishMessage="نسخه "+release.optString("versionName")+" دوباره فعال شد."
                                             }
@@ -1105,7 +1112,7 @@ class MainActivity : ComponentActivity() {
                                     }) { Text(if(release.optBoolean("forceUpdate",false)) "اجباری • تغییر به اختیاری" else "اختیاری • تغییر به اجباری",color=if(release.optBoolean("forceUpdate",false)) Color(0xFFFFC46B) else Gold,fontSize=10.sp) }
                                 }
                                 Text(release.optString("notes"),color=MutedColor,fontSize=10.sp,maxLines=2)
-                                Text(if(release.optBoolean("forceUpdate",false)) "سیاست: نصب اجباری" else "سیاست: اختیاری / غیرفعال",color=MutedColor,fontSize=9.sp)
+                                Text(if(!active) "وضعیت: غیرفعال؛ آپدیت لازم نیست" else if(release.optBoolean("forceUpdate",false)) "سیاست: نصب اجباری" else "سیاست: اختیاری",color=MutedColor,fontSize=9.sp)
                             }
                         }
                     }
