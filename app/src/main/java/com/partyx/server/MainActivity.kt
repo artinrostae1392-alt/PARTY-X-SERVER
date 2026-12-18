@@ -707,7 +707,11 @@ class MainActivity : ComponentActivity() {
                             "unitCap" to "حداکثر واحد هم‌زمان هر بازیکن",
                             "towerHealth" to "سلامت برج",
                             "energyMax" to "حداکثر انرژی نبرد",
-                            "energyRegenSeconds" to "زمان بازیابی هر انرژی (ثانیه)"
+                            "energyRegenSeconds" to "زمان بازیابی هر انرژی (ثانیه)",
+                            "guardianCost" to "هزینه نگهبان", "guardianHp" to "سلامت نگهبان", "guardianDamage" to "قدرت نگهبان",
+                            "archerCost" to "هزینه کماندار", "archerHp" to "سلامت کماندار", "archerDamage" to "قدرت کماندار",
+                            "golemCost" to "هزینه غول سنگی", "golemHp" to "سلامت غول سنگی", "golemDamage" to "قدرت غول سنگی",
+                            "sparkCost" to "هزینه جرقه", "sparkHp" to "سلامت جرقه", "sparkDamage" to "قدرت جرقه"
                         )
                         eventNumbers.forEach { (key,label) ->
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
