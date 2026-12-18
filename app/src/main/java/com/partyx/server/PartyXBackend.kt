@@ -1645,11 +1645,16 @@ class PartyXBackend(private val root: File) {
             val lane = unit.optInt("lane", 0)
             val owner = unit.optString("owner")
             val enemy = players.optString(if (side == 0) 1 else 0)
+            // Positions are measured from each unit's own base. Convert them to
+            // one shared lane coordinate so opposing units actually meet in the middle.
+            val worldPosition = if (side == 0) unit.optDouble("position") else 6.0 - unit.optDouble("position")
             val enemyIndex = (0 until units.length()).firstOrNull { j ->
                 if (j == i) false else {
                     val other = units.optJSONObject(j) ?: JSONObject()
+                    val otherSide = other.optInt("side", 0)
+                    val otherWorldPosition = if (otherSide == 0) other.optDouble("position") else 6.0 - other.optDouble("position")
                     other.optString("owner") == enemy && other.optInt("lane") == lane &&
-                        kotlin.math.abs(other.optDouble("position") - unit.optDouble("position")) <= 1.1
+                        kotlin.math.abs(otherWorldPosition - worldPosition) <= 1.1
                 }
             }
             if (enemyIndex != null) {
