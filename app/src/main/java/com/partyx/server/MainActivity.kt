@@ -711,7 +711,9 @@ class MainActivity : ComponentActivity() {
                             "guardianCost" to "هزینه نگهبان", "guardianHp" to "سلامت نگهبان", "guardianDamage" to "قدرت نگهبان",
                             "archerCost" to "هزینه کماندار", "archerHp" to "سلامت کماندار", "archerDamage" to "قدرت کماندار",
                             "golemCost" to "هزینه غول سنگی", "golemHp" to "سلامت غول سنگی", "golemDamage" to "قدرت غول سنگی",
-                            "sparkCost" to "هزینه جرقه", "sparkHp" to "سلامت جرقه", "sparkDamage" to "قدرت جرقه"
+                            "sparkCost" to "هزینه جرقه", "sparkHp" to "سلامت جرقه", "sparkDamage" to "قدرت جرقه",
+                            "assassinCost" to "هزینه آدمکش", "assassinHp" to "سلامت آدمکش", "assassinDamage" to "قدرت آدمکش",
+                            "bomberCost" to "هزینه بمب‌انداز", "bomberHp" to "سلامت بمب‌انداز", "bomberDamage" to "قدرت بمب‌انداز"
                         )
                         eventNumbers.forEach { (key,label) ->
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
