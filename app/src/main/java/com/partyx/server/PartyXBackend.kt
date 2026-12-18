@@ -104,6 +104,7 @@ class PartyXBackend(private val root: File) {
     }
 
     fun upgradeCreature(name: String, unit: String): JSONObject = synchronized(lock) {
+        if (!state.getJSONObject("creatureEvent").optBoolean("enabled", true)) return@synchronized JSONObject().put("error", "event_disabled")
         val costs = mapOf("guardian" to 3, "archer" to 4, "golem" to 6, "spark" to 2)
         if (!costs.containsKey(unit)) return@synchronized JSONObject().put("error", "unit_invalid")
         val profile = creatureProfile(name)
@@ -853,6 +854,8 @@ class PartyXBackend(private val root: File) {
         if(!featureEnabled("publicMatchmaking") || featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
         val username=cleanName(name)
         val selected=game.trim().take(40).ifBlank { "مافیا" }
+        if (selected == "نبرد موجودات" && !state.getJSONObject("creatureEvent").optBoolean("enabled", true))
+            return@synchronized JSONObject().put("error", "event_disabled")
         val configuredPlayers = when(selected) {
             "مافیا" -> 5 to 10
             "منچ" -> 2 to 4
