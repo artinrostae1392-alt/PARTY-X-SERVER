@@ -70,11 +70,11 @@ class MainActivity : ComponentActivity() {
 @Composable fun ServerApp() {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
-    val lanAddress = remember {
-        try {
+    fun detectLanAddress(): String {
+        return try {
             val interfaces = NetworkInterface.getNetworkInterfaces().toList()
                 .filter { it.isUp && !it.isLoopback }
-            val wifiFirst = interfaces.sortedBy { iface ->
+            val ordered = interfaces.sortedBy { iface ->
                 val n = iface.name.lowercase()
                 when {
                     n.startsWith("wlan") || n.startsWith("ap") || n.startsWith("wifi") -> 0
@@ -83,18 +83,19 @@ class MainActivity : ComponentActivity() {
                     else -> 2
                 }
             }
-            wifiFirst.flatMap { it.inetAddresses.toList() }
+            ordered.flatMap { it.inetAddresses.toList() }
                 .filterIsInstance<java.net.Inet4Address>()
                 .firstOrNull { address ->
                     !address.isLoopbackAddress && !address.isLinkLocalAddress &&
                         (address.hostAddress.startsWith("192.168.") || address.hostAddress.startsWith("10.") || address.hostAddress.startsWith("172."))
                 }?.hostAddress
-                ?: wifiFirst.flatMap { it.inetAddresses.toList() }
+                ?: ordered.flatMap { it.inetAddresses.toList() }
                     .filterIsInstance<java.net.Inet4Address>()
                     .firstOrNull { !it.isLoopbackAddress && !it.isLinkLocalAddress }?.hostAddress
                 ?: "IP در دسترس نیست"
         } catch (_: Exception) { "IP در دسترس نیست" }
     }
+    var lanAddress by remember { mutableStateOf(detectLanAddress()) }
     var running by remember { mutableStateOf(context.getSharedPreferences("partyx_server_runtime", android.content.Context.MODE_PRIVATE).getBoolean("enabled", false)) }
     var page by remember { mutableStateOf("خانه") }
     var selectedApk by remember { mutableStateOf<Uri?>(null) }
@@ -246,6 +247,14 @@ class MainActivity : ComponentActivity() {
             httpServer = null
         }
         onDispose { }
+    }
+
+    LaunchedEffect(running) {
+        while (running) {
+            val latestAddress = withContext(Dispatchers.IO) { detectLanAddress() }
+            if (latestAddress != lanAddress) lanAddress = latestAddress
+            delay(3000)
+        }
     }
 
     LaunchedEffect(running) {
