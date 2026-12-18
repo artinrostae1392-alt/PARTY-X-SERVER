@@ -574,18 +574,41 @@ class MainActivity : ComponentActivity() {
                                     Slider(value=gameConfig.optInt("matchWaitSeconds",20).toFloat(),onValueChange={ v -> gameConfig=JSONObject(gameConfig.toString()).put("matchWaitSeconds",v.toInt()) },valueRange=5f..60f,steps=10)
                                 }
                             }
+                            Text("پاداش و جریمه هر مسابقه",color=Gold,fontWeight=FontWeight.Black,fontSize=16.sp,modifier=Modifier.padding(top=14.dp,bottom=6.dp))
+                            Text("برای هر مورد عدد دقیق دلخواه وارد کن؛ مقدار صفر یعنی هیچ پاداش یا جریمه‌ای اعمال نشود. بازه مجاز: ۰ تا ۱٬۰۰۰٬۰۰۰.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(bottom=6.dp))
                             val economy=listOf(
-                                Triple("winCoins","سکه برد",0f..100f),
-                                Triple("winXp","XP برد",0f..100f),
-                                Triple("lossXp","XP باخت",0f..100f),
-                                Triple("winTrophies","جام برد",0f..20f),
-                                Triple("lossTrophies","کسر جام باخت",0f..20f)
+                                "winCoins" to "سکه برای برد",
+                                "lossCoins" to "سکه برای باخت",
+                                "winGems" to "جم برای برد",
+                                "lossGems" to "جم برای باخت",
+                                "winXp" to "XP برای برد",
+                                "lossXp" to "XP برای باخت",
+                                "winTrophies" to "جام برای برد",
+                                "lossTrophies" to "کسر جام برای باخت"
                             )
-                            economy.forEach { (key,title,range) ->
+                            economy.forEach { (key,title) ->
                                 Surface(color=Panel,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.18f)),modifier=Modifier.fillMaxWidth().padding(top=6.dp)) {
-                                    Column(Modifier.padding(horizontal=12.dp,vertical=8.dp)) {
-                                        Text("$title: ${gameConfig.optInt(key)}",color=Cream,fontWeight=FontWeight.Bold,fontSize=12.sp)
-                                        Slider(value=gameConfig.optInt(key).toFloat().coerceIn(range.start,range.endInclusive),onValueChange={ v -> gameConfig=JSONObject(gameConfig.toString()).put(key,v.toInt()) },valueRange=range,steps=if(key=="winCoins" || key=="winXp" || key=="lossXp") 9 else 3)
+                                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) {
+                                        Text(title,color=Cream,fontWeight=FontWeight.Bold,fontSize=12.sp,modifier=Modifier.weight(1f))
+                                        OutlinedTextField(
+                                            value=gameConfig.optInt(key,0).toString(),
+                                            onValueChange={ raw ->
+                                                val digits=raw.filter { it.isDigit() }.take(7)
+                                                val amount=digits.toIntOrNull() ?: 0
+                                                gameConfig=JSONObject(gameConfig.toString()).put(key,amount.coerceIn(0,1000000))
+                                            },
+                                            modifier=Modifier.width(126.dp),
+                                            singleLine=true,
+                                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),
+                                            textStyle=androidx.compose.ui.text.TextStyle(color=Cream,fontSize=14.sp,fontWeight=FontWeight.Bold),
+                                            colors=OutlinedTextFieldDefaults.colors(
+                                                focusedBorderColor=Gold,
+                                                unfocusedBorderColor=Gold.copy(alpha=.35f),
+                                                focusedTextColor=Cream,
+                                                unfocusedTextColor=Cream,
+                                                cursorColor=Gold
+                                            )
+                                        )
                                     }
                                 }
                             }
