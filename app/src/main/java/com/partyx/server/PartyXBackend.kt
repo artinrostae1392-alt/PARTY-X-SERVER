@@ -1271,16 +1271,14 @@ class PartyXBackend(private val root: File) {
             val drawPile = current.optJSONArray("drawPile") ?: JSONArray()
             val discard = current.optJSONArray("discardPile") ?: JSONArray()
             fun drawOne(): String {
-                if (drawPile.length() == 0 && discard.length() > 1) {
-                    val top = discard.optString(discard.length() - 1)
-                    val recycled = mutableListOf<String>()
-                    for (i in 0 until discard.length() - 1) recycled.add(discard.optString(i))
-                    recycled.shuffle()
-                    while (discard.length() > 1) discard.remove(0)
-                    recycled.forEach { drawPile.put(it) }
-                    current.put("topCard", top)
+                // The 120-card deck is finite: never recycle the discard pile.
+                if (drawPile.length() == 0) {
+                    if (current.optString("result").isBlank()) {
+                        current.put("result", "draw").put("winner", "")
+                        current.put("lastActionMessage", "دستهٔ ۱۲۰ کارتی تمام شد؛ بازی مساوی شد.")
+                    }
+                    return ""
                 }
-                if (drawPile.length() == 0) return ""
                 val cardsInHands = mutableSetOf<String>()
                 for (p in 0 until players.length()) {
                     val activeHand = hands.optJSONArray(players.optString(p)) ?: continue
@@ -1293,6 +1291,10 @@ class PartyXBackend(private val root: File) {
                 } ?: return ""
                 val card = drawPile.optString(uniqueIndex)
                 drawPile.remove(uniqueIndex)
+                if (drawPile.length() == 0) {
+                    current.put("result", "draw").put("winner", "")
+                    current.put("lastActionMessage", "دستهٔ ۱۲۰ کارتی تمام شد؛ بازی مساوی شد.")
+                }
                 return card
             }
             val pendingUno = current.optString("unoPending", "")
