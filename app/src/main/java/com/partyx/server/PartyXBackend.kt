@@ -96,6 +96,8 @@ class PartyXBackend(private val root: File) {
             .also { profiles.put(key, it) }
     }
 
+    fun creatureEventConfig(): JSONObject = synchronized(lock) { JSONObject(state.getJSONObject("creatureEvent").toString()) }
+
     fun creatureEventStatus(name: String): JSONObject = synchronized(lock) {
         JSONObject().put("event", JSONObject(state.getJSONObject("creatureEvent").toString()))
             .put("profile", JSONObject(creatureProfile(name).toString()))
