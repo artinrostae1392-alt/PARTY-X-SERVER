@@ -31,6 +31,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun addOfficialEndpoint(key:String,value:String):JSONObject=backend.adminAddOfficialEndpoint(key,value)
     fun removeOfficialEndpoint(key:String,value:String):JSONObject=backend.adminRemoveOfficialEndpoint(key,value)
     fun updateGameConfig(data:JSONObject):JSONObject=backend.updateGameConfig(data)
+    fun creatureEventConfig():JSONObject=backend.creatureEventConfig()
     fun updateCreatureEvent(data:JSONObject):JSONObject=backend.updateCreatureEvent(data)
     fun resetCreatureEvent(key:String):JSONObject=backend.resetCreatureEvent(key)
     fun sendOfficialSupportMessage(key:String,recipient:String,message:String):JSONObject=backend.adminSendOfficialSupportMessage(key,recipient,message)
