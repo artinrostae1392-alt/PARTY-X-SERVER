@@ -1001,17 +1001,35 @@ class PartyXBackend(private val root: File) {
                 val colors = listOf("قرمز", "آبی", "سبز", "زرد")
                 for (color in colors) {
                     deck.add("$color|0")
-                    for (n in 1..10) deck.add("$color|$n")
+                    for (n in 1..9) repeat(2) { deck.add("$color|$n") }
                     repeat(2) {
                         deck.add("$color|+2")
                         deck.add("$color|برعکس")
+                        deck.add("$color|پرش")
                     }
                 }
+                repeat(4) { deck.add("وحشی|تغییر رنگ"); deck.add("وحشی|+4") }
+                repeat(2) {
+                    deck.add("ویژه|روح")
+                    deck.add("ویژه|ایکس‌ری")
+                    deck.add("ویژه|هدف")
+                    deck.add("ویژه|سپر")
+                }
+                repeat(4) { deck.add("ویژه|سفید") }
                 deck.shuffle()
                 val hands = JSONObject()
+                val dealtFaces = mutableSetOf<String>()
                 for (i in 0 until players.length()) {
                     val hand = JSONArray()
-                    repeat(5) { if (deck.isNotEmpty()) hand.put(deck.removeAt(deck.lastIndex)) }
+                    repeat(7) {
+                        if (deck.isNotEmpty()) {
+                            val uniqueIndex = deck.indexOfFirst { it !in dealtFaces }
+                            val selectedIndex = if (uniqueIndex >= 0) uniqueIndex else deck.lastIndex
+                            val selected = deck.removeAt(selectedIndex)
+                            hand.put(selected)
+                            dealtFaces.add(selected)
+                        }
+                    }
                     hands.put(players.optString(i), hand)
                 }
                 val firstIndex = deck.indexOfFirst { card ->
@@ -1021,7 +1039,7 @@ class PartyXBackend(private val root: File) {
                 fresh.put("hands", hands).put("drawPile", JSONArray().also { a -> deck.forEach { a.put(it) } })
                     .put("discardPile", JSONArray().put(first)).put("topCard", first)
                     .put("currentColor", first.substringBefore("|")).put("turnIndex", 0).put("direction", 1)
-                    .put("winner", "").put("unoPending", "")
+                    .put("winner", "").put("unoPending", "").put("totalCards", 120)
             } else if (selectedGame == "نبرد موجودات") {
                 val towers = JSONObject()
                 val energy = JSONObject()
@@ -1080,6 +1098,10 @@ class PartyXBackend(private val root: File) {
             for (i in 0 until players.length()) counts.put(players.optString(i), allHands.optJSONArray(players.optString(i))?.length() ?: 0)
             visibleState.put("hand", own)
             visibleState.put("handCounts", counts)
+            visibleState.put("drawPileCount", visibleState.optJSONArray("drawPile")?.length() ?: 0)
+            visibleState.put("discardPileCount", visibleState.optJSONArray("discardPile")?.length() ?: 0)
+            val peek = visibleState.optJSONObject("privatePeek")
+            if (peek != null && peek.optString("for") != username) visibleState.remove("privatePeek")
             visibleState.remove("hands")
             visibleState.remove("drawPile")
             visibleState.remove("discardPile")
@@ -1259,8 +1281,15 @@ class PartyXBackend(private val root: File) {
                     current.put("topCard", top)
                 }
                 if (drawPile.length() == 0) return ""
-                val card = drawPile.optString(drawPile.length() - 1)
-                drawPile.remove(drawPile.length() - 1)
+                val cardsInHands = mutableSetOf<String>()
+                for (p in 0 until players.length()) {
+                    val activeHand = hands.optJSONArray(players.optString(p)) ?: continue
+                    for (h in 0 until activeHand.length()) cardsInHands.add(activeHand.optString(h))
+                }
+                val uniqueIndex = (drawPile.length() - 1 downTo 0).firstOrNull { drawPile.optString(it) !in cardsInHands }
+                val selectedIndex = uniqueIndex ?: (drawPile.length() - 1)
+                val card = drawPile.optString(selectedIndex)
+                drawPile.remove(selectedIndex)
                 return card
             }
             val pendingUno = current.optString("unoPending", "")
