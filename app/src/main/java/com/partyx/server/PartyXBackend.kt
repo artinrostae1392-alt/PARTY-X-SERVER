@@ -257,10 +257,17 @@ class PartyXBackend(private val root: File) {
         save()
         JSONObject().put("success", true).put("passwordEnabled", next.isNotEmpty()).put("twoFactorEnabled", account.optBoolean("twoFactorEnabled"))
     }
-    fun setTwoFactor(token: String, enabled: Boolean): JSONObject = synchronized(lock) {
+    fun setTwoFactor(token: String, enabled: Boolean, password: String): JSONObject = synchronized(lock) {
         val username = sessions[tokenDigest(token)] ?: return@synchronized JSONObject().put("error", "unauthorized")
         val account = state.getJSONObject("accounts").getJSONObject(accountKey(username))
         if (enabled && !account.has("passwordHash")) return@synchronized JSONObject().put("error", "password_setup_required")
+        if (account.has("passwordHash")) {
+            if (password.isEmpty()) return@synchronized JSONObject().put("error", "password_required")
+            val salt = Base64.getDecoder().decode(account.getString("salt"))
+            val expected = Base64.getDecoder().decode(account.getString("passwordHash"))
+            val actual = Base64.getDecoder().decode(passwordHash(password, salt))
+            if (!MessageDigest.isEqual(expected, actual)) return@synchronized JSONObject().put("error", "wrong_password")
+        }
         account.put("twoFactorEnabled", enabled); save()
         JSONObject().put("success", true).put("twoFactorEnabled", enabled)
     }
@@ -493,8 +500,13 @@ class PartyXBackend(private val root: File) {
         }
         state.put("rooms", JSONObject()).put("publicQueues", JSONObject()).put("publicMatches", JSONObject())
             .put("clans", JSONObject()).put("groups", JSONObject()).put("socialMessages", JSONArray()).put("codes", JSONObject())
+            .put("sessions", JSONObject()).put("presence", JSONObject())
+        // A full game reset must revoke every device session, even when accounts are preserved.
+        sessions.clear()
         save()
-        JSONObject().put("success", true).put("resetPlayers", count).put("accountsPreserved", state.getJSONObject("accounts").length())
+        JSONObject().put("success", true).put("resetPlayers", count)
+            .put("accountsPreserved", state.getJSONObject("accounts").length())
+            .put("revokedSessions", true)
     }
 
     fun dashboardStats(): JSONObject = synchronized(lock) {
