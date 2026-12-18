@@ -1314,12 +1314,47 @@ class PartyXBackend(private val root: File) {
             val drawnBy = current.optString("drawnBy", "")
             val drawnCard = current.optString("drawnCard", "")
             val pendingDrawFour = current.optJSONObject("pendingDrawFour")
+            val pendingDrawTwo = current.optJSONObject("pendingDrawTwo")
+            if (pendingDrawTwo != null) {
+                if (pendingDrawTwo.optString("target") != username)
+                    return@synchronized JSONObject().put("error", "challenge_target_only")
+                if (type == "play_shield") {
+                    val shieldIndex = (0 until hand.length()).firstOrNull { hand.optString(it).substringAfter("|", "") == "سپر" } ?: -1
+                    if (shieldIndex < 0) return@synchronized JSONObject().put("error", "shield_not_in_hand")
+                    val shield = hand.optString(shieldIndex)
+                    hand.remove(shieldIndex)
+                    discard.put(shield)
+                    current.put("topCard", shield).put("lastActionMessage", "$username با کارت سپر جریمه +۲ را دفع کرد.")
+                    current.remove("pendingDrawTwo")
+                    current.put("drawnBy", "").put("drawnCard", "")
+                    save()
+                    return@synchronized JSONObject().put("success", true).put("shielded", true)
+                } else if (type == "accept_draw_two") {
+                    repeat(2) { val picked = drawOne(); if (picked.isNotBlank()) hand.put(picked) }
+                    current.remove("pendingDrawTwo")
+                    current.put("turnIndex", (turnIndex + current.optInt("direction", 1) + players.length()) % players.length())
+                    current.put("lastActionMessage", "$username دو کارت برداشت و نوبتش رد شد.")
+                    save()
+                    return@synchronized JSONObject().put("success", true).put("drawn", 2)
+                } else return@synchronized JSONObject().put("error", "draw_two_response_required")
+            }
             if (pendingDrawFour != null) {
                 if (pendingDrawFour.optString("target") != username)
                     return@synchronized JSONObject().put("error", "challenge_target_only")
                 val attacker = pendingDrawFour.optString("attacker")
                 val previousColor = pendingDrawFour.optString("previousColor")
-                if (type == "challenge_draw_four") {
+                if (type == "play_shield") {
+                    val shieldIndex = (0 until hand.length()).firstOrNull { hand.optString(it).substringAfter("|", "") == "سپر" } ?: -1
+                    if (shieldIndex < 0) return@synchronized JSONObject().put("error", "shield_not_in_hand")
+                    val shield = hand.optString(shieldIndex)
+                    hand.remove(shieldIndex)
+                    discard.put(shield)
+                    current.put("topCard", shield).put("lastActionMessage", "$username با کارت سپر جریمه +۴ را دفع کرد.")
+                    current.remove("pendingDrawFour")
+                    current.put("drawnBy", "").put("drawnCard", "")
+                    save()
+                    return@synchronized JSONObject().put("success", true).put("shielded", true)
+                } else if (type == "challenge_draw_four") {
                     val attackerHand = hands.optJSONArray(attacker) ?: JSONArray()
                     val wasIllegal = (0 until attackerHand.length()).any {
                         attackerHand.optString(it).substringBefore("|") == previousColor
@@ -1369,13 +1404,15 @@ class PartyXBackend(private val root: File) {
                 val face = parts[1]
                 val top = current.optString("topCard").split("|", limit = 2).getOrElse(1) { "" }
                 val currentColor = current.optString("currentColor")
-                if (color != "وحشی" && color != currentColor && face != top)
+                if (color != "وحشی" && color != "ویژه" && color != currentColor && face != top)
                     return@synchronized JSONObject().put("error", "card_not_playable")
                 if (color == "وحشی" && face == "+4" && (0 until hand.length()).any { idx ->
                         idx != handIndex && hand.optString(idx).substringBefore("|") == currentColor
                     }) return@synchronized JSONObject().put("error", "wild_draw_four_not_allowed")
-                val selectedColor = if (color == "وحشی") action.optString("wildColor") else color
-                if (color == "وحشی" && selectedColor !in listOf("قرمز", "آبی", "سبز", "زرد"))
+                if (face == "سپر") return@synchronized JSONObject().put("error", "shield_only_defense")
+                val needsColor = color == "وحشی" || (color == "ویژه" && face == "سفید")
+                val selectedColor = if (needsColor) action.optString("wildColor") else if (color == "ویژه") currentColor else color
+                if (needsColor && selectedColor !in listOf("قرمز", "آبی", "سبز", "زرد"))
                     return@synchronized JSONObject().put("error", "choose_wild_color")
                 hand.remove(handIndex)
                 discard.put(card)
@@ -1400,16 +1437,69 @@ class PartyXBackend(private val root: File) {
                         "پرش" -> next = (next + direction + players.length()) % players.length()
                         "+2" -> {
                             val target = players.optString(next)
-                            val targetHand = hands.optJSONArray(target) ?: JSONArray().also { hands.put(target, it) }
-                            repeat(2) { val picked = drawOne(); if (picked.isNotBlank()) targetHand.put(picked) }
-                            current.put("lastActionMessage", "$target دو کارت برداشت و نوبتش رد شد.")
-                            next = (next + direction + players.length()) % players.length()
+                            current.put("pendingDrawTwo", JSONObject().put("attacker", username).put("target", target))
+                            current.put("lastActionMessage", "$target باید دو کارت بردارد یا با سپر دفاع کند.")
                         }
                         "+4" -> {
                             current.put("pendingDrawFour", JSONObject()
                                 .put("attacker", username)
                                 .put("target", players.optString(next))
                                 .put("previousColor", previousColor))
+                        }
+                        "روح" -> {
+                            val target = action.optString("target")
+                            val opponents = (0 until players.length()).map { players.optString(it) }.filter { it != username }
+                            if (target !in opponents) return@synchronized JSONObject().put("error", "target_invalid")
+                            val minimum = opponents.minOfOrNull { hands.optJSONArray(it)?.length() ?: 0 } ?: 0
+                            if ((hands.optJSONArray(target)?.length() ?: 0) != minimum)
+                                return@synchronized JSONObject().put("error", "ghost_target_must_have_fewest")
+                            val targetHand = hands.optJSONArray(target) ?: JSONArray()
+                            repeat(2) { val picked = drawOne(); if (picked.isNotBlank()) targetHand.put(picked) }
+                            current.put("lastActionMessage", "کارت روح: $target دو کارت به دستش اضافه شد.")
+                        }
+                        "هدف" -> {
+                            val target = action.optString("target")
+                            if (target !in (0 until players.length()).map { players.optString(it) }.filter { it != username })
+                                return@synchronized JSONObject().put("error", "target_invalid")
+                            val targetHand = hands.optJSONArray(target) ?: JSONArray()
+                            repeat(4) { val picked = drawOne(); if (picked.isNotBlank()) targetHand.put(picked) }
+                            current.put("lastActionMessage", "کارت هدف: $target چهار کارت برداشت.")
+                        }
+                        "ایکس‌ری" -> {
+                            val target = action.optString("target")
+                            if (target !in (0 until players.length()).map { players.optString(it) }.filter { it != username })
+                                return@synchronized JSONObject().put("error", "target_invalid")
+                            val targetHand = hands.optJSONArray(target) ?: JSONArray()
+                            if (targetHand.length() > 0) {
+                                val peeked = targetHand.optString(Random.nextInt(targetHand.length()))
+                                current.put("privatePeek", JSONObject().put("for", username).put("target", target).put("card", peeked))
+                            }
+                            current.put("lastActionMessage", "کارت ایکس‌ری: یک کارت از دست $target فقط برای تو نمایش داده شد.")
+                        }
+                        "سفید" -> {
+                            when (action.optString("whiteRule", "تغییر_رنگ")) {
+                                "همه_یک_کارت" -> {
+                                    for (p in 0 until players.length()) {
+                                        val other = players.optString(p)
+                                        if (other == username) continue
+                                        val otherHand = hands.optJSONArray(other) ?: continue
+                                        val picked = drawOne()
+                                        if (picked.isNotBlank()) otherHand.put(picked)
+                                    }
+                                    current.put("lastActionMessage", "کارت سفید: همه حریف‌ها یک کارت برداشتند.")
+                                }
+                                "پرش" -> {
+                                    next = (next + direction + players.length()) % players.length()
+                                    current.put("lastActionMessage", "کارت سفید: نوبت بازیکن بعدی رد شد.")
+                                }
+                                "برعکس" -> {
+                                    val reversed = -direction
+                                    current.put("direction", reversed)
+                                    next = if (players.length() == 2) turnIndex else (turnIndex + reversed + players.length()) % players.length()
+                                    current.put("lastActionMessage", "کارت سفید: جهت بازی برعکس شد.")
+                                }
+                                else -> current.put("lastActionMessage", "کارت سفید: رنگ بازی تغییر کرد.")
+                            }
                         }
                     }
                     current.put("turnIndex", next)
