@@ -105,6 +105,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/rooms/public/join" -> json(backend.joinPublicQueue(username,b.optString("game","مافیا"),b.optInt("requiredPlayers",2),b.optInt("maxPlayers",b.optInt("requiredPlayers",2)),b.optInt("countdownSeconds",2)))
                         "/api/rooms/join" -> { val r=backend.joinRoom(b.optString("code"),username); json(r,if(r.has("error")) Response.Status.NOT_FOUND else Response.Status.OK) }
                         "/api/rooms/info" -> { val r=backend.roomInfo(b.optString("code")); json(r,if(r.has("error")) Response.Status.NOT_FOUND else Response.Status.OK) }
+                        "/api/rooms/start" -> { val r=backend.startRoom(b.optString("code"),username); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/rooms/ready" -> { val r=backend.setRoomReady(b.optString("code"),username,b.optBoolean("ready")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/rooms/leave" -> json(backend.leaveRoom(b.optString("code"),username))
                         "/api/match/result" -> json(backend.matchResult(username,b.optBoolean("won"),b.optBoolean("privateMatch")))
