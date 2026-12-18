@@ -1109,6 +1109,28 @@ class PartyXBackend(private val root: File) {
         visibleState
     }
 
+    
+    fun gameChat(matchIdInput: String, usernameInput: String, textInput: String? = null): JSONObject = synchronized(lock) {
+        val matchId = matchIdInput.take(80)
+        val username = cleanName(usernameInput)
+        val match = state.getJSONObject("publicMatches").optJSONObject(matchId)
+            ?: return@synchronized JSONObject().put("error", "match_not_found")
+        val players = match.optJSONArray("players") ?: JSONArray()
+        if ((0 until players.length()).none { players.optString(it) == username })
+            return@synchronized JSONObject().put("error", "not_match_player")
+        val current = match.optJSONObject("gameState") ?: JSONObject()
+        val messages = current.optJSONArray("gameChat") ?: JSONArray().also { current.put("gameChat", it) }
+        if (textInput != null) {
+            val clean = textInput.trim().take(240)
+            if (clean.isBlank()) return@synchronized JSONObject().put("error", "empty_message")
+            messages.put(JSONObject().put("username", username).put("text", clean).put("sentAt", System.currentTimeMillis()))
+            while (messages.length() > 80) messages.remove(0)
+            match.put("gameState", current)
+            save()
+        }
+        JSONObject().put("messages", JSONArray(messages.toString()))
+    }
+
     fun gameAction(matchIdInput: String, usernameInput: String, action: JSONObject): JSONObject = synchronized(lock) {
         val matchId = matchIdInput.take(80)
         val username = cleanName(usernameInput)
@@ -1414,8 +1436,7 @@ class PartyXBackend(private val root: File) {
                 if (color == "وحشی" && face == "+4" && (0 until hand.length()).any { idx ->
                         idx != handIndex && hand.optString(idx).substringBefore("|") == currentColor
                     }) return@synchronized JSONObject().put("error", "wild_draw_four_not_allowed")
-                if (face == "سپر") return@synchronized JSONObject().put("error", "shield_only_defense")
-                val needsColor = color == "وحشی" || (color == "ویژه" && face == "سفید")
+                val needsColor = color == "وحشی" || color == "ویژه"
                 val selectedColor = if (needsColor) action.optString("wildColor") else if (color == "ویژه") currentColor else color
                 if (needsColor && selectedColor !in listOf("قرمز", "آبی", "سبز", "زرد"))
                     return@synchronized JSONObject().put("error", "choose_wild_color")
@@ -1456,10 +1477,11 @@ class PartyXBackend(private val root: File) {
                             current.put("lastActionMessage", "$target باید دو کارت بردارد یا با سپر دفاع کند.")
                         }
                         "+4" -> {
-                            current.put("pendingDrawFour", JSONObject()
-                                .put("attacker", username)
-                                .put("target", players.optString(next))
-                                .put("previousColor", previousColor))
+                            val target = players.optString(next)
+                            val targetHand = hands.optJSONArray(target) ?: JSONArray()
+                            repeat(4) { val picked = drawOne(); if (picked.isNotBlank()) targetHand.put(picked) }
+                            next = (next + direction + players.length()) % players.length()
+                            current.put("lastActionMessage", "$target کارت +۴ دریافت کرد؛ چهار کارت به‌صورت خودکار برداشته شد و نوبتش رد شد.")
                         }
                         "روح" -> {
                             val target = action.optString("target")
