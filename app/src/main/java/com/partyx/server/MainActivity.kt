@@ -708,7 +708,10 @@ class MainActivity : ComponentActivity() {
                                     Text("اعتراض از طرف @" + report.optString("reporter") + " • پاسخ: " + report.optString("answer"),color=MutedColor,fontSize=10.sp)
                                     Text("برندهٔ قبلی: " + report.optString("originalWinner"),color=Cream,fontSize=10.sp)
                                     val all=report.optJSONObject("allAnswers") ?: JSONObject()
-                                    var reviewCounts by remember(report.optString("id")) { mutableStateOf(mapOf<String, Pair<String,String>>()) }
+                                    val defaultCounts=mutableMapOf<String,Pair<String,String>>()
+                                    val defaultKeys=all.keys()
+                                    while(defaultKeys.hasNext()) defaultCounts[defaultKeys.next()]="0" to "0"
+                                    var reviewCounts by remember(report.optString("id")) { mutableStateOf(defaultCounts.toMap()) }
                                     val playerKeys=all.keys()
                                     while(playerKeys.hasNext()) {
                                         val playerName=playerKeys.next()
@@ -724,7 +727,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                     if(report.optBoolean("reviewed")) {
                                         Text("نتیجه نهایی: " + report.optString("finalWinner") + " • سکه منتقل‌شده: " + report.optInt("coinTransfer"),color=Color(0xFF69DDA4),fontSize=10.sp)
-                                        Text("تعداد درست/غلط ثبت‌شده: " + report.optJSONObject("correctIncorrectCounts").toString(),color=MutedColor,fontSize=9.sp)
+                                        Text("تعداد درست/غلط ثبت‌شده: " + (report.optJSONObject("correctIncorrectCounts")?.toString() ?: "{}"),color=MutedColor,fontSize=9.sp)
                                     }
                                     else {
                                         var finalWinner by remember(report.optString("id")) { mutableStateOf(report.optString("originalWinner")) }
