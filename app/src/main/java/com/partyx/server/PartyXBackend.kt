@@ -108,6 +108,18 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true).put("categories", JSONObject(categories.toString()))
     }
 
+    fun removeNameFamilyCategory(key: String, idInput: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val id = idInput.trim().take(24)
+        if (id in setOf("name","surname","city","country","food","animal")) return@synchronized JSONObject().put("error","protected_category")
+        val categories = state.getJSONObject("nameFamilyCategories")
+        if (!categories.has(id)) return@synchronized JSONObject().put("error","category_not_found")
+        categories.remove(id)
+        state.getJSONObject("nameFamilyDictionary").remove(id)
+        save()
+        JSONObject().put("success",true).put("categories",JSONObject(categories.toString()))
+    }
+
     fun updateNameFamilyWord(key: String, fieldInput: String, wordInput: String, remove: Boolean = false): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
         val field = fieldInput.trim().take(24)
