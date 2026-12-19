@@ -1434,8 +1434,9 @@ class PartyXBackend(private val root: File) {
                 val level = profile.optJSONObject("unitLevels")?.optInt(unitType, 1)?.coerceIn(1, 20) ?: 1
                 val side = if (players.optString(0) == username) 0 else 1
                 units.put(JSONObject().put("owner", username).put("lane", lane).put("side", side)
-                    .put("unit", unitType).put("level", level).put("position", 0.0)
+                    .put("id", UUID.randomUUID().toString()).put("unit", unitType).put("level", level).put("position", 0.0)
                     .put("hp", (definition.second * (1.0 + (level - 1) * 0.12)).toInt())
+                    .put("maxHp", (definition.second * (1.0 + (level - 1) * 0.12)).toInt())
                     .put("damage", (definition.third * (1.0 + (level - 1) * 0.10)).toInt())
                     .put("nextMoveAt", System.currentTimeMillis() + 1800L))
                 energy.put(username, currentEnergy - definition.first)
@@ -2062,9 +2063,17 @@ class PartyXBackend(private val root: File) {
             }
             if (enemyIndex != null) {
                 val enemyUnit = units.optJSONObject(enemyIndex) ?: JSONObject()
-                enemyUnit.put("hp", enemyUnit.optInt("hp") - unit.optInt("damage"))
-                unit.put("hp", unit.optInt("hp") - enemyUnit.optInt("damage"))
-                if (unit.optInt("hp") <= 0) units.remove(i)
+                val dealt = unit.optInt("damage")
+                val retaliation = enemyUnit.optInt("damage")
+                val enemyHp = (enemyUnit.optInt("hp") - dealt).coerceAtLeast(0)
+                val ownHp = (unit.optInt("hp") - retaliation).coerceAtLeast(0)
+                enemyUnit.put("hp", enemyHp)
+                unit.put("hp", ownHp)
+                current.put("combatEvent", JSONObject()
+                    .put("id", UUID.randomUUID().toString()).put("kind", "unit_hit")
+                    .put("attackerId", unit.optString("id")).put("targetId", enemyUnit.optString("id"))
+                    .put("lane", lane).put("damage", dealt).put("at", now))
+                if (ownHp <= 0) units.remove(i)
                 else unit.put("nextMoveAt", now + 1800L)
             } else {
                 val nextPosition = unit.optDouble("position") + 0.65
@@ -2072,6 +2081,11 @@ class PartyXBackend(private val root: File) {
                     val laneTowerKey = "${enemy}_lane$lane"
                     val laneHp = (towers.optInt(laneTowerKey, event.optInt("towerHealth", 900)) - unit.optInt("damage")).coerceAtLeast(0)
                     towers.put(laneTowerKey, laneHp)
+                    current.put("combatEvent", JSONObject()
+                        .put("id", UUID.randomUUID().toString()).put("kind", if (laneHp == 0) "tower_destroyed" else "tower_hit")
+                        .put("attackerId", unit.optString("id")).put("owner", owner)
+                        .put("target", laneTowerKey).put("lane", lane).put("damage", unit.optInt("damage"))
+                        .put("remainingHp", laneHp).put("at", now))
                     val lane0Down = towers.optInt("${enemy}_lane0", event.optInt("towerHealth", 900)) <= 0
                     val lane1Down = towers.optInt("${enemy}_lane1", event.optInt("towerHealth", 900)) <= 0
                     towers.put(enemy, towers.optInt("${enemy}_lane0", 0) + towers.optInt("${enemy}_lane1", 0))
