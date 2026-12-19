@@ -3,12 +3,6 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
-val signingStore = System.getenv("PARTY_X_KEYSTORE_FILE")?.let { file(it) }
-val signingReady = signingStore?.exists() == true &&
-    System.getenv("PARTY_X_KEYSTORE_PASSWORD") != null &&
-    System.getenv("PARTY_X_KEY_ALIAS") != null &&
-    System.getenv("PARTY_X_KEY_PASSWORD") != null
-
 android {
     namespace = "com.partyx.server"
     compileSdk = 35
@@ -19,20 +13,9 @@ android {
         versionCode = 6
         versionName = "1.0.5"
     }
-    signingConfigs {
-        if (signingReady) {
-            create("release") {
-                storeFile = signingStore
-                storePassword = System.getenv("PARTY_X_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("PARTY_X_KEY_ALIAS")
-                keyPassword = System.getenv("PARTY_X_KEY_PASSWORD")
-            }
-        }
-    }
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
-            if (signingReady) signingConfig = signingConfigs.getByName("release")
         }
     }
     buildFeatures { compose = true }
