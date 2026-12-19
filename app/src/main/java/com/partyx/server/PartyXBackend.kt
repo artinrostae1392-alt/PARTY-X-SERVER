@@ -1070,7 +1070,8 @@ class PartyXBackend(private val root: File) {
         var removed=false
         for(i in players.length()-1 downTo 0) {
             val playerName=players.optString(i)
-            if(now-lastSeen.optLong(playerName,0L)>20_000L) {
+            val queuePresenceLimit = if (selected == "نبرد موجودات" && state.getJSONObject("creatureEvent").optBoolean("botEnabled", true)) 90_000L else 20_000L
+            if(now-lastSeen.optLong(playerName,0L)>queuePresenceLimit) {
                 players.remove(i); lastSeen.remove(playerName); removed=true
             }
         }
