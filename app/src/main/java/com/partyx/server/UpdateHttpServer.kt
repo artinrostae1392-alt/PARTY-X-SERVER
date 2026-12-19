@@ -22,6 +22,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun warnPlayer(key:String,username:String,message:String):JSONObject=backend.adminWarnPlayer(key,username,message)
     fun reports(key:String):JSONObject=backend.adminReports(key)
     fun resolveReport(key:String,id:String,decision:String="reviewed"):JSONObject=backend.adminResolveReport(key,id,decision)
+    fun resolveNameFamilyReport(key:String,id:String,winner:String,reward:Int):JSONObject=backend.adminResolveNameFamilyReport(key,id,winner,reward)
     fun nameFamilyAdminConfig(key:String):JSONObject=backend.nameFamilyAdminConfig(key)
     fun updateNameFamilyCategory(key:String,id:String,title:String,enabled:Boolean):JSONObject=backend.updateNameFamilyCategory(key,id,title,enabled)
     fun updateNameFamilyWord(key:String,field:String,word:String,remove:Boolean=false):JSONObject=backend.updateNameFamilyWord(key,field,word,remove)
