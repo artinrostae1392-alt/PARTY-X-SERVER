@@ -218,6 +218,10 @@ class MainActivity : ComponentActivity() {
             nameFamilyTurnSeconds=nameFamilyConfig.optInt("turnSeconds",35)
             adminMessage=""
         }
+        if(page=="گزارش بازی‌ها" && running) {
+            reportRows=httpServer?.reports(httpServer!!.adminKey())?.optJSONArray("reports")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optBoolean("gameReport") } } ?: emptyList()
+            adminMessage=""
+        }
         if(page=="گزارش‌ها" && running) {
             reportRows=httpServer?.reports(httpServer!!.adminKey())?.optJSONArray("reports")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
         }
@@ -674,6 +678,40 @@ class MainActivity : ComponentActivity() {
                         OutlinedTextField(value=nameFamilyCategoryId,onValueChange={nameFamilyCategoryId=it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch.toString()=="_" }.take(24)},label={Text("شناسه انگلیسی")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         OutlinedTextField(value=nameFamilyCategoryTitle,onValueChange={nameFamilyCategoryTitle=it.take(32)},label={Text("نام نمایشی")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         Button(onClick={ val res=httpServer?.updateNameFamilyCategory(httpServer!!.adminKey(),nameFamilyCategoryId,nameFamilyCategoryTitle,true); if(res?.optBoolean("success")==true) { nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories")); nameFamilyCategoryId=""; nameFamilyCategoryTitle=""; adminMessage="موضوع اضافه شد." } else adminMessage="افزودن ناموفق بود." },enabled=nameFamilyCategoryId.isNotBlank() && nameFamilyCategoryTitle.isNotBlank(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("افزودن و فعال‌سازی")}
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp)
+                    }
+                }
+                "گزارش بازی‌ها" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("گزارش بازی‌های اسم‌وفامیل",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("پاسخ‌های ثبت‌شدهٔ تمام بازیکنان و اعتراض‌ها را ببین و نتیجه را اصلاح کن.",color=MutedColor,fontSize=11.sp)
+                        OutlinedButton(onClick={reportRows=httpServer?.reports(httpServer!!.adminKey())?.optJSONArray("reports")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optBoolean("gameReport") } } ?: emptyList()},modifier=Modifier.fillMaxWidth()){Text("تازه‌سازی گزارش‌ها",color=Gold)}
+                        reportRows.forEach { report ->
+                            Surface(color=Panel,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.25f)),modifier=Modifier.fillMaxWidth().padding(vertical=5.dp)) {
+                                Column(Modifier.padding(11.dp)) {
+                                    Text("مسابقه: " + report.optString("matchId") + " • حرف: " + report.optString("letter"),color=Gold,fontWeight=FontWeight.Bold)
+                                    Text("اعتراض از طرف @" + report.optString("reporter") + " • پاسخ: " + report.optString("answer"),color=MutedColor,fontSize=10.sp)
+                                    Text("برندهٔ قبلی: " + report.optString("originalWinner"),color=Cream,fontSize=10.sp)
+                                    val all=report.optJSONObject("allAnswers") ?: JSONObject()
+                                    val playerKeys=all.keys()
+                                    while(playerKeys.hasNext()) {
+                                        val playerName=playerKeys.next()
+                                        Text("بازیکن @" + playerName,color=Gold,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                                        val answers=all.optJSONObject(playerName) ?: JSONObject()
+                                        val fields=answers.keys()
+                                        while(fields.hasNext()) { val field=fields.next(); Text(field + ": " + answers.optString(field).ifBlank { "—" },color=Cream,fontSize=10.sp) }
+                                    }
+                                    if(report.optBoolean("reviewed")) Text("نتیجه نهایی: " + report.optString("finalWinner") + " • سکه منتقل‌شده: " + report.optInt("coinTransfer"),color=Color(0xFF69DDA4),fontSize=10.sp)
+                                    else {
+                                        var finalWinner by remember(report.optString("id")) { mutableStateOf(report.optString("originalWinner")) }
+                                        var prize by remember(report.optString("id")) { mutableStateOf("10") }
+                                        OutlinedTextField(value=finalWinner,onValueChange={finalWinner=it.take(24)},label={Text("برندهٔ نهایی؛ خالی = مساوی")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                                        OutlinedTextField(value=prize,onValueChange={prize=it.filter { ch -> ch.isDigit() }.take(7)},label={Text("مقدار سکهٔ جایزه")},modifier=Modifier.fillMaxWidth(),singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                                        Button(onClick={ val res=httpServer?.resolveNameFamilyReport(httpServer!!.adminKey(),report.optString("id"),finalWinner,prize.toIntOrNull() ?: 0); if(res?.optBoolean("success")==true) { reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("finalWinner",finalWinner).put("coinTransfer",res.optInt("coinTransfer")) else old }; adminMessage="نتیجه اصلاح شد و " + res.optInt("coinTransfer") + " سکه منتقل شد." } else adminMessage="اصلاح نتیجه ناموفق بود." },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("ثبت نتیجه و انتقال سکه")}
+                                    }
+                                }
+                            }
+                        }
                         if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp)
                     }
                 }
@@ -1311,6 +1349,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Flag,"گزارش‌ها",Color(0xFFE28B7A)){page="گزارش‌ها"}
+                                ServerTile(Icons.Default.AssignmentTurnedIn,"گزارش بازی‌ها",Color(0xFF63C6D8)){page="گزارش بازی‌ها"}
                                 ServerTile(Icons.Default.Category,"دسته‌بندی اسم‌وفامیل",Color(0xFFDB8BC7)){page="دسته‌بندی اسم‌وفامیل"}
                                 ServerTile(Icons.Default.RestartAlt,"ریست بازی",Color(0xFFE0A36A)){page="ریست بازی"}
                             }
