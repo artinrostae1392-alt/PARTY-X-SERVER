@@ -1421,7 +1421,7 @@ class PartyXBackend(private val root: File) {
                     "bomber" to Triple(event.optInt("bomberCost",5), event.optInt("bomberHp",70), event.optInt("bomberDamage",110))
                 )
                 val definition = definitions[unitType] ?: return@synchronized JSONObject().put("error", "unit_invalid")
-                if (lane !in 0..2) return@synchronized JSONObject().put("error", "lane_invalid")
+                if (lane !in 0..1) return@synchronized JSONObject().put("error", "lane_invalid")
                 val units = current.optJSONArray("units") ?: JSONArray().also { current.put("units", it) }
                 if (units.length() >= event.optInt("unitCap", 8) * 2) return@synchronized JSONObject().put("error", "unit_cap")
                 val energy = current.optJSONObject("energy") ?: JSONObject()
@@ -1986,8 +1986,8 @@ class PartyXBackend(private val root: File) {
         val humanName = (0 until players.length()).map { players.optString(it) }.firstOrNull { it != botName } ?: return
         val humanUnits = (0 until units.length()).mapNotNull { units.optJSONObject(it) }.filter { it.optString("owner") == humanName }
         val lane = if (difficulty == "hard" && humanUnits.isNotEmpty()) {
-            (0..2).minByOrNull { candidate -> humanUnits.count { it.optInt("lane") == candidate } } ?: Random.nextInt(0, 3)
-        } else Random.nextInt(0, 3)
+            (0..1).minByOrNull { candidate -> humanUnits.count { it.optInt("lane") == candidate } } ?: Random.nextInt(0, 2)
+        } else Random.nextInt(0, 2)
         val chosen = when (difficulty) {
             "easy" -> options.filter { it.first in setOf("spark", "guardian", "assassin") }.randomOrNull() ?: options.first()
             "hard" -> options.maxByOrNull { it.third * 10 + if (it.first == "bomber" && humanUnits.any { u -> u.optInt("lane") == lane }) 8 else 0 } ?: options.first()
