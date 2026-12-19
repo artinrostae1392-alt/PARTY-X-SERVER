@@ -1086,7 +1086,7 @@ class PartyXBackend(private val root: File) {
         lastSeen.put(username,now)
         if (selected == "نبرد موجودات" && players.length() == 1 &&
             state.getJSONObject("creatureEvent").optBoolean("botEnabled", true) &&
-            now - queue.optLong("createdAt", now) >= waitSeconds * 1000L) {
+            now - queue.optLong("createdAt", now) >= (waitSeconds * 750L).toLong().coerceAtLeast(5_000L)) {
             val botName = "ربات آذر"
             if ((0 until players.length()).none { players.optString(it) == botName }) {
                 players.put(botName)
