@@ -1932,8 +1932,10 @@ class PartyXBackend(private val root: File) {
         }
         val config = state.getJSONObject("gameConfig")
         val updated = JSONArray()
+        val botNames = match.optJSONArray("botPlayers") ?: JSONArray()
         for (i in 0 until players.length()) {
             val playerName = players.optString(i)
+            if ((0 until botNames.length()).any { botNames.optString(it) == playerName }) continue
             val p = player(playerName)
             val won = winner.isNotBlank() && playerName == winner
             if (match.optString("game") == "نبرد موجودات") {
