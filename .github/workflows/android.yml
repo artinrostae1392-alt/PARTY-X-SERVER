@@ -66,8 +66,13 @@ jobs:
           mkdir -p dist
           APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$APK_PATH"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK_PATH"
-          cp "$APK_PATH" dist/party-x-server.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$PARTY_X_KEYSTORE_FILE" \
+            --ks-key-alias "$PARTY_X_KEY_ALIAS" \
+            --ks-pass env:PARTY_X_KEYSTORE_PASSWORD \
+            --key-pass env:PARTY_X_KEY_PASSWORD \
+            --out dist/party-x-server.apk "$APK_PATH"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/party-x-server.apk
           cd dist
           zip -X -9 party-x-server-apk.zip party-x-server.apk
           unzip -t party-x-server-apk.zip
