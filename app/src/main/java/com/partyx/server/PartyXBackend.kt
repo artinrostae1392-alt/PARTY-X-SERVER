@@ -555,7 +555,7 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("reports", result).put("total", result.length())
     }
 
-    fun adminResolveNameFamilyReport(key: String, reportId: String, winnerInput: String, rewardInput: Int): JSONObject = synchronized(lock) {
+    fun adminResolveNameFamilyReport(key: String, reportId: String, winnerInput: String, rewardInput: Int, countsInput: JSONObject = JSONObject()): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
         val reports = state.getJSONArray("reports")
         val report = (0 until reports.length()).mapNotNull { reports.optJSONObject(it) }
@@ -583,6 +583,7 @@ class PartyXBackend(private val root: File) {
             }
         }
         report.put("reviewed", true).put("decision", "game_award").put("finalWinner", winner)
+            .put("correctIncorrectCounts", JSONObject(countsInput.toString()))
             .put("coinTransfer", transferred).put("reviewedAt", System.currentTimeMillis())
         val accounts = state.getJSONObject("accounts")
         if (previousWinner.isNotBlank() && previousWinner != winner) {
