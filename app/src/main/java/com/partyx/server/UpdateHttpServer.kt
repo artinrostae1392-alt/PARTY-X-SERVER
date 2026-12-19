@@ -22,6 +22,11 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun warnPlayer(key:String,username:String,message:String):JSONObject=backend.adminWarnPlayer(key,username,message)
     fun reports(key:String):JSONObject=backend.adminReports(key)
     fun resolveReport(key:String,id:String,decision:String="reviewed"):JSONObject=backend.adminResolveReport(key,id,decision)
+    fun nameFamilyAdminConfig(key:String):JSONObject=backend.nameFamilyAdminConfig(key)
+    fun updateNameFamilyCategory(key:String,id:String,title:String,enabled:Boolean):JSONObject=backend.updateNameFamilyCategory(key,id,title,enabled)
+    fun updateNameFamilyWord(key:String,field:String,word:String,remove:Boolean=false):JSONObject=backend.updateNameFamilyWord(key,field,word,remove)
+    fun updateNameFamilyTurnSeconds(key:String,seconds:Int):JSONObject=backend.updateNameFamilyTurnSeconds(key,seconds)
+
     fun resetPurchases(key:String):JSONObject=backend.adminResetPurchases(key)
     fun resetWholeGame(key:String):JSONObject=backend.adminResetWholeGame(key)
     fun resetAllData(key:String,deleteAccounts:Boolean):JSONObject=backend.adminResetAllData(key,deleteAccounts)
@@ -72,6 +77,11 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/presence/heartbeat" -> json(backend.heartbeat(username))
                         "/api/leaderboard" -> json(backend.leaderboard())
                         "/api/admin/config" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.updateGameConfig(b))
+                        "/api/admin/name-family" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.nameFamilyAdminConfig(session.headers["x-partyx-admin"]?: ""))
+                        "/api/admin/name-family/category" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.updateNameFamilyCategory(session.headers["x-partyx-admin"]?: "",b.optString("id"),b.optString("title"),b.optBoolean("enabled")))
+                        "/api/admin/name-family/word" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.updateNameFamilyWord(session.headers["x-partyx-admin"]?: "",b.optString("field"),b.optString("word"),b.optBoolean("remove")))
+                        "/api/admin/name-family/turn-time" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.updateNameFamilyTurnSeconds(session.headers["x-partyx-admin"]?: "",b.optInt("seconds",35)))
+
                         "/api/events/status" -> json(backend.creatureEventStatus(username))
                         "/api/events/upgrade" -> { val r=backend.upgradeCreature(username,b.optString("unit")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/admin/events/config" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.updateCreatureEvent(b))
