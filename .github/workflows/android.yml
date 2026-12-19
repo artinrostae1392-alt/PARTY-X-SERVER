@@ -1,10 +1,11 @@
 name: Android Build
 on:
-  push:
-    branches: [ "main" ]
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: android-build-${{ github.workflow }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-22.04
