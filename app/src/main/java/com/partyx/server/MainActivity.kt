@@ -212,6 +212,10 @@ class MainActivity : ComponentActivity() {
             creatureEventMessage=""
             creatureEventResetConfirm=false
         }
+        if(page=="ربات‌ها" && running) {
+            creatureEventConfig=httpServer?.creatureEventConfig() ?: creatureEventConfig
+            creatureEventMessage=""
+        }
         if(page=="پشتیبانی رسمی" && running) {
             supportInboxRows=httpServer?.supportInbox(httpServer!!.adminKey())?.optJSONArray("messages")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
         }
@@ -790,6 +794,46 @@ class MainActivity : ComponentActivity() {
                         }
                         if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp)
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
+                "ربات‌ها" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(13.dp)) {
+                        Text("مدیریت ربات‌های نبرد",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("ربات فقط برای رویداد «نبرد موجودات» است و پس از پایان زمان انتظار، در صورت نبود بازیکن دوم وارد مسابقه می‌شود.",color=MutedColor,fontSize=11.sp)
+                        Surface(color=Panel,shape=RoundedCornerShape(19.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.30f)),modifier=Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(15.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("فعال‌سازی ربات خودکار",color=Cream,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                                    Text("در صورت خاموش‌بودن، بازیکن باید منتظر حریف واقعی بماند.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=4.dp))
+                                }
+                                Switch(checked=creatureEventConfig.optBoolean("botEnabled",true),onCheckedChange={v -> creatureEventConfig=JSONObject(creatureEventConfig.toString()).put("botEnabled",v)})
+                            }
+                        }
+                        Text("درجه سختی ربات",color=Cream,fontSize=15.sp,fontWeight=FontWeight.Bold)
+                        listOf("easy" to "آسان","normal" to "معمولی","hard" to "سخت").forEach { (key,label) ->
+                            val selected=creatureEventConfig.optString("botDifficulty","normal")==key
+                            Surface(color=if(selected) Color(0xFF3A3020) else Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(if(selected) 2.dp else 1.dp,if(selected) Gold else Color.White.copy(alpha=.10f)),modifier=Modifier.fillMaxWidth().clickable { creatureEventConfig=JSONObject(creatureEventConfig.toString()).put("botDifficulty",key) }) {
+                                Row(Modifier.padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(label,color=if(selected) Gold else Cream,fontWeight=FontWeight.Bold)
+                                        Text(when(key) { "easy" -> "واحدهای ساده‌تر و واکنش آهسته‌تر"; "hard" -> "واکنش سریع‌تر و انتخاب مسیر هوشمندتر"; else -> "سرعت و انتخاب واحد متعادل" },color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=3.dp))
+                                    }
+                                    RadioButton(selected=selected,onClick={creatureEventConfig=JSONObject(creatureEventConfig.toString()).put("botDifficulty",key)},colors=RadioButtonDefaults.colors(selectedColor=Gold))
+                                }
+                            }
+                        }
+                        Button(onClick={
+                            val server=httpServer
+                            if(server==null || !running) creatureEventMessage="برای ذخیره تنظیمات، سرور را روشن کن."
+                            else {
+                                val result=server.updateCreatureEvent(JSONObject()
+                                    .put("botEnabled",creatureEventConfig.optBoolean("botEnabled",true))
+                                    .put("botDifficulty",creatureEventConfig.optString("botDifficulty","normal")))
+                                if(result.optBoolean("success")) { creatureEventConfig=result; creatureEventMessage="تنظیمات ربات روی سرور ذخیره شد." }
+                                else creatureEventMessage="ذخیره تنظیمات ربات ناموفق بود."
+                            }
+                        },enabled=running && httpServer!=null,modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ذخیره تنظیمات ربات") }
+                        if(creatureEventMessage.isNotBlank()) Text(creatureEventMessage,color=Gold,fontSize=11.sp)
                     }
                 }
                 "رویدادها" -> {
@@ -1381,6 +1425,7 @@ class MainActivity : ComponentActivity() {
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Router,"آدرس‌های رسمی",Color(0xFF42A5F5)){page="آدرس‌های رسمی"}
                                 ServerTile(Icons.Default.EmojiEvents,"رویدادها",Color(0xFFB58BFF)){page="رویدادها"}
+                                ServerTile(Icons.Default.SmartToy,"ربات‌ها",Color(0xFF69C9E8)){page="ربات‌ها"}
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Flag,"گزارش‌ها",Color(0xFFE28B7A)){page="گزارش‌ها"}
