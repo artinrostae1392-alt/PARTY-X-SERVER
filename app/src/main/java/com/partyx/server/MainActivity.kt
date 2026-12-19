@@ -139,6 +139,10 @@ class MainActivity : ComponentActivity() {
     var moderationReason by remember { mutableStateOf("") }
     var warningText by remember { mutableStateOf("") }
     var reportRows by remember { mutableStateOf(listOf<JSONObject>()) }
+    var nameFamilyConfig by remember { mutableStateOf(JSONObject()) }
+    var nameFamilyCategoryId by remember { mutableStateOf("") }
+    var nameFamilyCategoryTitle by remember { mutableStateOf("") }
+    var nameFamilyTurnSeconds by remember { mutableIntStateOf(35) }
     var resetConfirm by remember { mutableStateOf("") }
     var resetPhrase by remember { mutableStateOf("") }
 
@@ -208,6 +212,11 @@ class MainActivity : ComponentActivity() {
         }
         if(page=="پشتیبانی رسمی" && running) {
             supportInboxRows=httpServer?.supportInbox(httpServer!!.adminKey())?.optJSONArray("messages")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+        }
+        if(page=="دسته‌بندی اسم‌وفامیل" && running) {
+            nameFamilyConfig=httpServer?.nameFamilyAdminConfig(httpServer!!.adminKey()) ?: JSONObject()
+            nameFamilyTurnSeconds=nameFamilyConfig.optInt("turnSeconds",35)
+            adminMessage=""
         }
         if(page=="گزارش‌ها" && running) {
             reportRows=httpServer?.reports(httpServer!!.adminKey())?.optJSONArray("reports")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
@@ -642,6 +651,30 @@ class MainActivity : ComponentActivity() {
                             },modifier=Modifier.fillMaxWidth().padding(top=12.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ذخیره تنظیمات سرور",fontWeight=FontWeight.Bold) }
                         if(configMessage.isNotBlank()) Text(configMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
+                "دسته‌بندی اسم‌وفامیل" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("مدیریت موضوع‌های اسم‌وفامیل",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("موضوع‌ها را اضافه یا موقتاً غیرفعال کن. زمان هر نوبت نیز از اینجا تنظیم می‌شود.",color=MutedColor,fontSize=11.sp)
+                        Text("زمان نوبت: " + nameFamilyTurnSeconds + " ثانیه",color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp))
+                        Slider(value=nameFamilyTurnSeconds.toFloat(),onValueChange={nameFamilyTurnSeconds=it.toInt()},valueRange=10f..180f,steps=16)
+                        Button(onClick={ val res=httpServer?.updateNameFamilyTurnSeconds(httpServer!!.adminKey(),nameFamilyTurnSeconds); adminMessage=if(res?.optBoolean("success")==true) "زمان ذخیره شد." else "ذخیره ناموفق بود." },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("ذخیره زمان")}
+                        val categories=nameFamilyConfig.optJSONObject("categories") ?: JSONObject()
+                        val categoryKeys=categories.keys()
+                        while(categoryKeys.hasNext()) {
+                            val id=categoryKeys.next()
+                            val item=categories.optJSONObject(id) ?: continue
+                            Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Panel,RoundedCornerShape(12.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { Text(item.optString("title",id),color=Cream,fontWeight=FontWeight.Bold); Text(id,color=MutedColor,fontSize=9.sp) }
+                                Switch(checked=item.optBoolean("enabled"),onCheckedChange={v -> val res=httpServer?.updateNameFamilyCategory(httpServer!!.adminKey(),id,item.optString("title",id),v); if(res?.optBoolean("success")==true) nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories")); adminMessage=if(res?.optBoolean("success")==true) "موضوع ذخیره شد." else "خطا در ذخیره." })
+                            }
+                        }
+                        Text("افزودن موضوع جدید",color=Gold,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=12.dp))
+                        OutlinedTextField(value=nameFamilyCategoryId,onValueChange={nameFamilyCategoryId=it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch.toString()=="_" }.take(24)},label={Text("شناسه انگلیسی")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        OutlinedTextField(value=nameFamilyCategoryTitle,onValueChange={nameFamilyCategoryTitle=it.take(32)},label={Text("نام نمایشی")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        Button(onClick={ val res=httpServer?.updateNameFamilyCategory(httpServer!!.adminKey(),nameFamilyCategoryId,nameFamilyCategoryTitle,true); if(res?.optBoolean("success")==true) { nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories")); nameFamilyCategoryId=""; nameFamilyCategoryTitle=""; adminMessage="موضوع اضافه شد." } else adminMessage="افزودن ناموفق بود." },enabled=nameFamilyCategoryId.isNotBlank() && nameFamilyCategoryTitle.isNotBlank(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("افزودن و فعال‌سازی")}
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp)
                     }
                 }
                 "گزارش‌ها" -> {
@@ -1278,6 +1311,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Flag,"گزارش‌ها",Color(0xFFE28B7A)){page="گزارش‌ها"}
+                                ServerTile(Icons.Default.Category,"دسته‌بندی اسم‌وفامیل",Color(0xFFDB8BC7)){page="دسته‌بندی اسم‌وفامیل"}
                                 ServerTile(Icons.Default.RestartAlt,"ریست بازی",Color(0xFFE0A36A)){page="ریست بازی"}
                             }
                         }
