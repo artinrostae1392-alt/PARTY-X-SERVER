@@ -54,6 +54,7 @@ class PartyXBackend(private val root: File) {
             .put("winReward", 30).put("lossReward", 8).put("upgradeBaseCost", 25)
             .put("matchDurationSeconds", 180).put("unitCap", 8).put("towerHealth", 900)
             .put("energyMax", 10).put("energyRegenSeconds", 3)
+            .put("botEnabled", true).put("botDifficulty", "normal")
             .put("guardianCost", 3).put("guardianHp", 150).put("guardianDamage", 28)
             .put("archerCost", 4).put("archerHp", 82).put("archerDamage", 36)
             .put("golemCost", 6).put("golemHp", 310).put("golemDamage", 62)
@@ -64,6 +65,8 @@ class PartyXBackend(private val root: File) {
             "bomberCost" to 5, "bomberHp" to 70, "bomberDamage" to 110).forEach { (key, value) ->
             if (!creatureConfig.has(key)) creatureConfig.put(key, value)
         }
+        if (!creatureConfig.has("botEnabled")) creatureConfig.put("botEnabled", true)
+        if (!creatureConfig.has("botDifficulty")) creatureConfig.put("botDifficulty", "normal")
         if (!state.has("gameConfig")) state.put("gameConfig", JSONObject()
             .put("maintenanceMode", false)
             .put("newAccountsEnabled", true)
@@ -202,6 +205,8 @@ class PartyXBackend(private val root: File) {
         if (input.has("enabled")) config.put("enabled", input.optBoolean("enabled"))
         if (input.has("title")) config.put("title", input.optString("title").take(30))
         if (input.has("currencyName")) config.put("currencyName", input.optString("currencyName").take(20))
+        if (input.has("botEnabled")) config.put("botEnabled", input.optBoolean("botEnabled"))
+        if (input.has("botDifficulty")) config.put("botDifficulty", input.optString("botDifficulty").take(12).let { if (it in setOf("easy", "normal", "hard")) it else "normal" })
         val limits = mapOf("winReward" to 1000000, "lossReward" to 1000000, "upgradeBaseCost" to 1000000,
             "matchDurationSeconds" to 900, "unitCap" to 20, "towerHealth" to 5000,
             "energyMax" to 20, "energyRegenSeconds" to 30,
@@ -1078,6 +1083,18 @@ class PartyXBackend(private val root: File) {
         for(i in 0 until players.length()) if(players.optString(i)==username) already=true
         if(!already && players.length()<maxPlayers) { players.put(username); queueChanged=true }
         lastSeen.put(username,now)
+        if (selected == "نبرد موجودات" && players.length() == 1 &&
+            state.getJSONObject("creatureEvent").optBoolean("botEnabled", true) &&
+            now - queue.optLong("createdAt", now) >= waitSeconds * 1000L) {
+            val botName = "ربات آذر"
+            if ((0 until players.length()).none { players.optString(it) == botName }) {
+                players.put(botName)
+                lastSeen.put(botName, now)
+                queue.put("botPlayers", JSONArray().put(botName))
+                queue.put("botDifficulty", state.getJSONObject("creatureEvent").optString("botDifficulty", "normal"))
+                queueChanged = true
+            }
+        }
         var readyAt=queue.optLong("readyAt",0L)
         if(players.length()>=requiredPlayers) {
             if(readyAt<=0L) {
@@ -1092,6 +1109,8 @@ class PartyXBackend(private val root: File) {
                     .put("players",JSONArray(players.toString())).put("requiredPlayers",requiredPlayers)
                     .put("minPlayers",requiredPlayers).put("maxPlayers",maxPlayers)
                     .put("createdAt",now).put("lastActivityAt",now).put("matched",true)
+                if (queue.has("botPlayers")) match.put("botPlayers", JSONArray(queue.optJSONArray("botPlayers")?.toString() ?: "[]"))
+                if (queue.has("botDifficulty")) match.put("botDifficulty", queue.optString("botDifficulty", "normal"))
                 matches.put(matchId,match); queues.remove(selected); save()
                 return@synchronized JSONObject(match.toString()).put("waiting",false).put("countdownComplete",true)
             }
@@ -1238,7 +1257,9 @@ class PartyXBackend(private val root: File) {
             save()
         }
         if (match.optString("game") == "نبرد موجودات" && gameState.optString("result").isBlank()) {
-            tickCreatureBattle(gameState, players, System.currentTimeMillis())
+            val battleNow = System.currentTimeMillis()
+            tickCreatureBattle(gameState, players, battleNow)
+            if (gameState.optString("result").isBlank()) runCreatureBot(match, gameState, players, battleNow)
             save()
         }
         if (match.optString("game") == "اسم و فامیل" && gameState.optString("result").isBlank() && players.length() > 0) {
@@ -1283,7 +1304,16 @@ class PartyXBackend(private val root: File) {
             val playerName = players.optString(i)
             if (System.currentTimeMillis() - playerSeen.optLong(playerName, 0L) <= 20_000L) onlinePlayers.put(playerName)
         }
+        val botPlayers = match.optJSONArray("botPlayers") ?: JSONArray()
+        for (i in 0 until botPlayers.length()) {
+            val botName = botPlayers.optString(i)
+            if ((0 until onlinePlayers.length()).none { onlinePlayers.optString(it) == botName }) onlinePlayers.put(botName)
+        }
         visibleState.put("onlinePlayers", onlinePlayers)
+        if (botPlayers.length() > 0) {
+            visibleState.put("botPlayers", JSONArray(botPlayers.toString()))
+            visibleState.put("botDifficulty", match.optString("botDifficulty", "normal"))
+        }
         if (match.optString("game") == "دار کلمات") visibleState.remove("word")
         if (match.optString("game") == "اونو") {
             val allHands = visibleState.optJSONObject("hands") ?: JSONObject()
@@ -1927,6 +1957,64 @@ class PartyXBackend(private val root: File) {
             .put("lastActivityAt", System.currentTimeMillis())
         save()
         JSONObject().put("success", true).put("winner", winner).put("draw", winner.isBlank()).put("profiles", updated)
+    }
+
+    private fun runCreatureBot(match: JSONObject, current: JSONObject, players: JSONArray, now: Long) {
+        val bots = match.optJSONArray("botPlayers") ?: return
+        if (bots.length() == 0 || current.optString("result").isNotBlank()) return
+        val botName = bots.optString(0)
+        if ((0 until players.length()).none { players.optString(it) == botName }) return
+        val difficulty = match.optString("botDifficulty", state.getJSONObject("creatureEvent").optString("botDifficulty", "normal"))
+        val interval = when (difficulty) { "easy" -> 5200L; "hard" -> 1500L; else -> 3000L }
+        if (now - current.optLong("botLastActionAt", current.optLong("startedAt", now)) < interval) return
+        val event = state.getJSONObject("creatureEvent")
+        val energy = current.optJSONObject("energy") ?: return
+        val available = energy.optInt(botName, event.optInt("energyMax", 10))
+        val options = listOf(
+            Triple("guardian", event.optInt("guardianCost", 3), 1),
+            Triple("archer", event.optInt("archerCost", 4), 2),
+            Triple("golem", event.optInt("golemCost", 6), 3),
+            Triple("spark", event.optInt("sparkCost", 2), 0),
+            Triple("assassin", event.optInt("assassinCost", 3), 2),
+            Triple("bomber", event.optInt("bomberCost", 5), 3)
+        ).filter { it.second <= available }
+        if (options.isEmpty()) return
+        val units = current.optJSONArray("units") ?: JSONArray().also { current.put("units", it) }
+        if (units.length() >= event.optInt("unitCap", 8) * 2) return
+        val humanName = (0 until players.length()).map { players.optString(it) }.firstOrNull { it != botName } ?: return
+        val humanUnits = (0 until units.length()).mapNotNull { units.optJSONObject(it) }.filter { it.optString("owner") == humanName }
+        val lane = if (difficulty == "hard" && humanUnits.isNotEmpty()) {
+            (0..2).minByOrNull { candidate -> humanUnits.count { it.optInt("lane") == candidate } } ?: Random.nextInt(0, 3)
+        } else Random.nextInt(0, 3)
+        val chosen = when (difficulty) {
+            "easy" -> options.filter { it.first in setOf("spark", "guardian", "assassin") }.randomOrNull() ?: options.first()
+            "hard" -> options.maxByOrNull { it.third * 10 + if (it.first == "bomber" && humanUnits.any { u -> u.optInt("lane") == lane }) 8 else 0 } ?: options.first()
+            else -> options.random()
+        }
+        val level = when (difficulty) { "easy" -> 1; "hard" -> 4; else -> 2 }
+        val hp = when (chosen.first) {
+            "guardian" -> event.optInt("guardianHp", 150)
+            "archer" -> event.optInt("archerHp", 82)
+            "golem" -> event.optInt("golemHp", 310)
+            "spark" -> event.optInt("sparkHp", 48)
+            "assassin" -> event.optInt("assassinHp", 65)
+            else -> event.optInt("bomberHp", 70)
+        }
+        val damage = when (chosen.first) {
+            "guardian" -> event.optInt("guardianDamage", 28)
+            "archer" -> event.optInt("archerDamage", 36)
+            "golem" -> event.optInt("golemDamage", 62)
+            "spark" -> event.optInt("sparkDamage", 55)
+            "assassin" -> event.optInt("assassinDamage", 80)
+            else -> event.optInt("bomberDamage", 110)
+        }
+        units.put(JSONObject().put("owner", botName).put("lane", lane).put("side", if (players.optString(0) == botName) 0 else 1)
+            .put("unit", chosen.first).put("level", level).put("position", 0.0)
+            .put("hp", (hp * (1.0 + (level - 1) * 0.12)).toInt())
+            .put("damage", (damage * (1.0 + (level - 1) * 0.10)).toInt())
+            .put("nextMoveAt", now + 1800L))
+        energy.put(botName, available - chosen.second)
+        current.put("energy", energy).put("units", units).put("botLastActionAt", now)
     }
 
     private fun tickCreatureBattle(current: JSONObject, players: JSONArray, now: Long) {
