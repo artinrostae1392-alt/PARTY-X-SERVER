@@ -49,11 +49,20 @@ jobs:
             exit 1
           fi
           rm -f "$RUNNER_TEMP/party-x-key-check.csr"
+          STORE_TYPE="$(keytool -list -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" -v 2>/dev/null | sed -n 's/^Keystore type: //p' | head -n1)"
+          if [ "$STORE_TYPE" = "PKCS12" ]; then
+            # PKCS12 stores use the store password to protect the private key.
+            APKSIGNER_KEY_PASSWORD="$KEYSTORE_PASSWORD"
+          else
+            APKSIGNER_KEY_PASSWORD="$KEY_PASSWORD"
+          fi
           {
             echo "PARTY_X_KEYSTORE_FILE=$KEYSTORE_FILE"
             echo "PARTY_X_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
             echo "PARTY_X_KEY_ALIAS=$KEY_ALIAS"
             echo "PARTY_X_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "APKSIGNER_KEY_PASSWORD=$APKSIGNER_KEY_PASSWORD"
+            echo "SIGNING_STORE_TYPE=$STORE_TYPE"
           } >> "$GITHUB_ENV"
       - name: Build signed release APK
         run: |
@@ -70,7 +79,7 @@ jobs:
             --ks "$PARTY_X_KEYSTORE_FILE" \
             --ks-key-alias "$PARTY_X_KEY_ALIAS" \
             --ks-pass env:PARTY_X_KEYSTORE_PASSWORD \
-            --key-pass env:PARTY_X_KEY_PASSWORD \
+            --key-pass env:APKSIGNER_KEY_PASSWORD \
             --out dist/party-x-server.apk "$APK_PATH"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/party-x-server.apk
           cd dist
