@@ -1,6 +1,8 @@
 name: Android Build
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 permissions:
   contents: write
 concurrency:
@@ -36,23 +38,33 @@ jobs:
             echo "PARTY_X_KEYSTORE_FILE=$RUNNER_TEMP/party-x-release.jks" >> "$GITHUB_ENV"
             echo "PARTY_X_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
             echo "PARTY_X_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "PARTY_X_KEY_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "PARTY_X_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
             echo "SIGNING_READY=true" >> "$GITHUB_ENV"
           else
             echo "SIGNING_READY=false" >> "$GITHUB_ENV"
             echo "::warning::Signing secrets are not configured. Only a debug APK will be built; it cannot update a previously installed release build."
           fi
-      - name: Build signed release APK
+      - name: Build signed release APK (fallback to debug if signing fails)
         if: env.SIGNING_READY == 'true'
-        run: gradle assembleRelease
+        run: |
+          if gradle assembleRelease; then
+            echo "BUILD_VARIANT=release" >> "$GITHUB_ENV"
+          else
+            echo "SIGNING_READY=false" >> "$GITHUB_ENV"
+            echo "::warning::Release signing failed. Building a debug APK for testing."
+            gradle assembleDebug
+            echo "BUILD_VARIANT=debug" >> "$GITHUB_ENV"
+          fi
       - name: Build debug APK (first setup only)
         if: env.SIGNING_READY != 'true'
-        run: gradle assembleDebug
+        run: |
+          gradle assembleDebug
+          echo "BUILD_VARIANT=debug" >> "$GITHUB_ENV"
       - name: Package and verify APK
         run: |
           set -euo pipefail
           mkdir -p dist
-          if [ "$SIGNING_READY" = "true" ]; then
+          if [ "$BUILD_VARIANT" = "release" ]; then
             APK_PATH="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           else
             APK_PATH="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
