@@ -1231,7 +1231,8 @@ class PartyXBackend(private val root: File) {
                     .put("spark",eventConfig.optInt("sparkCost",2)).put("assassin",eventConfig.optInt("assassinCost",3))
                     .put("bomber",eventConfig.optInt("bomberCost",5))
                 fresh.put("towers", towers).put("towerMax", eventConfig.optInt("towerHealth", 900))
-                    .put("unitCosts", unitCosts).put("energy", energy).put("units", JSONArray())
+                    .put("unitCosts", unitCosts).put("energy", energy).put("energyMax", eventConfig.optInt("energyMax", 10))
+                    .put("matchDurationSeconds", eventConfig.optInt("matchDurationSeconds", 180)).put("units", JSONArray())
                     .put("lastTick", System.currentTimeMillis()).put("winner", "")
                     .put("startedAt", System.currentTimeMillis())
             } else if (selectedGame == "منچ") {
