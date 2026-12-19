@@ -1039,7 +1039,7 @@ class PartyXBackend(private val root: File) {
             "اونو" -> 2 to 4
             "دار کلمات" -> 2 to 6
             "اسم و فامیل","نقاشی و حدس" -> 2 to 8
-            "دوز","چهار در یک خط" -> 2 to 2
+            "دوز","چهار در یک خط","نبرد موجودات" -> 2 to 2
             else -> requiredPlayersInput.coerceIn(2,10) to maxPlayersInput.coerceIn(2,10)
         }
         val requiredPlayers=configuredPlayers.first.coerceIn(2,10)
