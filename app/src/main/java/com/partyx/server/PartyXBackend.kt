@@ -734,6 +734,7 @@ class PartyXBackend(private val root: File) {
         if (account != null) p.put("displayName", account.optString("displayName", name)).put("username", account.optString("username", name))
             .put("verified", account.optBoolean("verified", false))
             .put("warnings", JSONArray(account.optJSONArray("warnings")?.toString() ?: "[]"))
+            .put("notifications", JSONArray(account.optJSONArray("notifications")?.toString() ?: "[]"))
             .put("banned", account.optBoolean("banned", false))
         p
     }
