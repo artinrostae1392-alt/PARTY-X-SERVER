@@ -39,6 +39,16 @@ class PartyXBackend(private val root: File) {
         if (!state.has("presence")) state.put("presence", JSONObject())
         if (!state.has("reports")) state.put("reports", JSONArray())
         if (!state.has("nameFamilyDictionary")) state.put("nameFamilyDictionary", JSONObject())
+        if (!state.has("nameFamilyCategories")) state.put("nameFamilyCategories", JSONObject()
+            .put("name", JSONObject().put("title", "اسم").put("enabled", true))
+            .put("surname", JSONObject().put("title", "فامیل").put("enabled", true))
+            .put("city", JSONObject().put("title", "شهر").put("enabled", true))
+            .put("country", JSONObject().put("title", "کشور").put("enabled", true))
+            .put("food", JSONObject().put("title", "غذا").put("enabled", true))
+            .put("animal", JSONObject().put("title", "حیوان").put("enabled", true))
+            .put("body", JSONObject().put("title", "اعضای بدن").put("enabled", false))
+            .put("object", JSONObject().put("title", "اشیا").put("enabled", false)))
+
         if (!state.has("creatureEvent")) state.put("creatureEvent", JSONObject()
             .put("enabled", true).put("title", "نبرد موجودات").put("currencyName", "جوهر")
             .put("winReward", 30).put("lossReward", 8).put("upgradeBaseCost", 25)
@@ -79,6 +89,53 @@ class PartyXBackend(private val root: File) {
     }
 
     fun gameConfig(): JSONObject = synchronized(lock) { JSONObject(state.getJSONObject("gameConfig").toString()) }
+    fun nameFamilyAdminConfig(key: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        JSONObject().put("categories", JSONObject(state.getJSONObject("nameFamilyCategories").toString()))
+            .put("dictionary", JSONObject(state.getJSONObject("nameFamilyDictionary").toString()))
+            .put("turnSeconds", state.getJSONObject("gameConfig").optInt("nameFamilyTurnSeconds", 35))
+    }
+
+    fun updateNameFamilyCategory(key: String, idInput: String, titleInput: String, enabled: Boolean): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val id = idInput.trim().lowercase().replace(Regex("[^a-z0-9_]+"), "_").take(24)
+        val title = titleInput.trim().take(32)
+        if (id.isBlank() || title.isBlank()) return@synchronized JSONObject().put("error", "invalid_category")
+        val categories = state.getJSONObject("nameFamilyCategories")
+        val old = categories.optJSONObject(id) ?: JSONObject()
+        categories.put(id, old.put("title", title).put("enabled", enabled))
+        save()
+        JSONObject().put("success", true).put("categories", JSONObject(categories.toString()))
+    }
+
+    fun updateNameFamilyWord(key: String, fieldInput: String, wordInput: String, remove: Boolean = false): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val field = fieldInput.trim().take(24)
+        val word = wordInput.trim().take(80)
+        if (!state.getJSONObject("nameFamilyCategories").has(field) || word.isBlank())
+            return@synchronized JSONObject().put("error", "invalid_word")
+        val dictionary = state.getJSONObject("nameFamilyDictionary")
+        val words = dictionary.optJSONArray(field) ?: JSONArray().also { dictionary.put(field, it) }
+        val normalized = normalizePersianAnswer(word)
+        val filtered = JSONArray()
+        for (i in 0 until words.length()) {
+            val existing = words.optString(i)
+            if (normalizePersianAnswer(existing) != normalized) filtered.put(existing)
+        }
+        if (!remove) filtered.put(word)
+        dictionary.put(field, filtered)
+        save()
+        JSONObject().put("success", true).put("dictionary", JSONObject(dictionary.toString()))
+    }
+
+    fun updateNameFamilyTurnSeconds(key: String, seconds: Int): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val safe = seconds.coerceIn(10, 180)
+        state.getJSONObject("gameConfig").put("nameFamilyTurnSeconds", safe)
+        save()
+        JSONObject().put("success", true).put("turnSeconds", safe)
+    }
+
     fun updateGameConfig(input: JSONObject): JSONObject = synchronized(lock) {
         val config = state.getJSONObject("gameConfig")
         val boolKeys = listOf("maintenanceMode","newAccountsEnabled","publicMatchmaking","privateRooms","clansEnabled","chatEnabled","shopEnabled","rewardsEnabled")
