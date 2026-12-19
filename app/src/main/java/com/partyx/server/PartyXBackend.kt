@@ -543,6 +543,58 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("reports", result).put("total", result.length())
     }
 
+    fun adminResolveNameFamilyReport(key: String, reportId: String, winnerInput: String, rewardInput: Int): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val reports = state.getJSONArray("reports")
+        val report = (0 until reports.length()).mapNotNull { reports.optJSONObject(it) }
+            .firstOrNull { it.optString("id") == reportId && it.optBoolean("gameReport") }
+            ?: return@synchronized JSONObject().put("error", "report_not_found")
+        if (report.optBoolean("reviewed")) return@synchronized JSONObject().put("error", "already_reviewed")
+        val winner = winnerInput.trim().take(24)
+        val matchId = report.optString("matchId")
+        val match = state.getJSONObject("publicMatches").optJSONObject(matchId)
+        val players = match?.optJSONArray("players") ?: JSONArray()
+        if (winner.isNotBlank() && (0 until players.length()).none { players.optString(it) == winner })
+            return@synchronized JSONObject().put("error", "winner_not_in_match")
+        val previousWinner = report.optString("originalWinner")
+        val reward = rewardInput.coerceIn(0, 1000000)
+        var transferred = 0
+        if (winner.isNotBlank() && winner != previousWinner && reward > 0) {
+            if (previousWinner.isNotBlank()) {
+                val previous = player(previousWinner)
+                transferred = minOf(reward, previous.optInt("coins", 0).coerceAtLeast(0))
+                previous.put("coins", (previous.optInt("coins") - transferred).coerceAtLeast(0))
+            } else transferred = reward
+            if (transferred > 0) {
+                val corrected = player(winner)
+                corrected.put("coins", corrected.optInt("coins") + transferred)
+            }
+        }
+        report.put("reviewed", true).put("decision", "game_award").put("finalWinner", winner)
+            .put("coinTransfer", transferred).put("reviewedAt", System.currentTimeMillis())
+        val accounts = state.getJSONObject("accounts")
+        if (previousWinner.isNotBlank() && previousWinner != winner) {
+            val account = accounts.optJSONObject(accountKey(previousWinner))
+            if (account != null) {
+                val notifications = account.optJSONArray("notifications") ?: JSONArray().also { account.put("notifications", it) }
+                notifications.put(JSONObject().put("text", "شما توسط سیستم به اشتباه برنده شده‌اید و جایزه‌ای که به شما داده شد پس گرفته شد.").put("createdAt", System.currentTimeMillis()).put("read", false))
+            }
+        }
+        if (winner.isNotBlank() && winner != previousWinner) {
+            val account = accounts.optJSONObject(accountKey(winner))
+            if (account != null) {
+                val notifications = account.optJSONArray("notifications") ?: JSONArray().also { account.put("notifications", it) }
+                notifications.put(JSONObject().put("text", "شما توسط سیستم به اشتباه تشخیص داده شده‌اید؛ شما برنده‌اید و $transferred سکه جایزه دریافت کردید.").put("createdAt", System.currentTimeMillis()).put("read", false))
+            }
+        }
+        if (match != null) {
+            match.put("winner", winner)
+            match.optJSONObject("gameState")?.put("winner", winner)
+        }
+        save()
+        JSONObject().put("success", true).put("winner", winner).put("coinTransfer", transferred)
+    }
+
     fun reportPlayer(reporter: String, targetInput: String, reasonInput: String): JSONObject = synchronized(lock) {
         val target = targetInput.trim().removePrefix("@")
         if (target.equals(reporter, true)) return@synchronized JSONObject().put("error", "cannot_report_self")
@@ -1634,7 +1686,7 @@ class PartyXBackend(private val root: File) {
                 .put("id", UUID.randomUUID().toString())
                 .put("reporter", username)
                 .put("target", target)
-                .put("reason", "گزارش اصلاح ربات اسم‌وفامیل | مسابقه: $matchId | موضوع: $field | پاسخ ارسالی: $answer | تشخیص ربات: $verdictText | پاسخ پذیرفته‌شده: $acceptedAnswer")
+                .put("reason", "اعتراض به تشخیص ربات اسم‌وفامیل | مسابقه: $matchId | موضوع: $field | پاسخ ارسالی: $answer | تشخیص ربات: $verdictText")
                 .put("gameReport", true)
                 .put("matchId", matchId)
                 .put("field", field)
@@ -1642,6 +1694,11 @@ class PartyXBackend(private val root: File) {
                 .put("letter", current.optString("letter"))
                 .put("botVerdict", verdict)
                 .put("acceptedAnswer", acceptedAnswer)
+                .put("originalWinner", current.optString("winner"))
+                .put("originalScores", JSONObject(current.optJSONObject("scores")?.toString() ?: "{}"))
+                .put("allAnswers", JSONObject(current.optJSONObject("rawSubmissions")?.toString() ?: "{}"))
+                .put("acceptedAnswers", JSONObject(current.optJSONObject("submissions")?.toString() ?: "{}"))
+                .put("allValidation", JSONObject(current.optJSONObject("validation")?.toString() ?: "{}"))
                 .put("createdAt", System.currentTimeMillis())
                 .put("reviewed", false)
             reports.put(report)
