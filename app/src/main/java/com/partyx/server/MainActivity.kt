@@ -1425,7 +1425,7 @@ class MainActivity : ComponentActivity() {
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Router,"آدرس‌های رسمی",Color(0xFF42A5F5)){page="آدرس‌های رسمی"}
                                 ServerTile(Icons.Default.EmojiEvents,"رویدادها",Color(0xFFB58BFF)){page="رویدادها"}
-                                ServerTile(Icons.Default.SmartToy,"ربات‌ها",Color(0xFF69C9E8)){page="ربات‌ها"}
+                                ServerTile(Icons.Default.Settings,"ربات‌ها",Color(0xFF69C9E8)){page="ربات‌ها"}
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Flag,"گزارش‌ها",Color(0xFFE28B7A)){page="گزارش‌ها"}
