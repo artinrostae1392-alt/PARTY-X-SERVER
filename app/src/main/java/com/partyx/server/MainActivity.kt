@@ -708,6 +708,7 @@ class MainActivity : ComponentActivity() {
                                     Text("اعتراض از طرف @" + report.optString("reporter") + " • پاسخ: " + report.optString("answer"),color=MutedColor,fontSize=10.sp)
                                     Text("برندهٔ قبلی: " + report.optString("originalWinner"),color=Cream,fontSize=10.sp)
                                     val all=report.optJSONObject("allAnswers") ?: JSONObject()
+                                    var reviewCounts by remember(report.optString("id")) { mutableStateOf(mapOf<String, Pair<String,String>>()) }
                                     val playerKeys=all.keys()
                                     while(playerKeys.hasNext()) {
                                         val playerName=playerKeys.next()
@@ -715,14 +716,30 @@ class MainActivity : ComponentActivity() {
                                         val answers=all.optJSONObject(playerName) ?: JSONObject()
                                         val fields=answers.keys()
                                         while(fields.hasNext()) { val field=fields.next(); Text(field + ": " + answers.optString(field).ifBlank { "—" },color=Cream,fontSize=10.sp) }
+                                        val counts=reviewCounts[playerName] ?: ("0" to "0")
+                                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth()) {
+                                            OutlinedTextField(value=counts.first,onValueChange={v -> reviewCounts=reviewCounts+(playerName to (v.filter { it.isDigit() }.take(4) to counts.second))},label={Text("درست")},modifier=Modifier.weight(1f),singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                                            OutlinedTextField(value=counts.second,onValueChange={v -> reviewCounts=reviewCounts+(playerName to (counts.first to v.filter { it.isDigit() }.take(4)))},label={Text("غلط")},modifier=Modifier.weight(1f),singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                                        }
                                     }
-                                    if(report.optBoolean("reviewed")) Text("نتیجه نهایی: " + report.optString("finalWinner") + " • سکه منتقل‌شده: " + report.optInt("coinTransfer"),color=Color(0xFF69DDA4),fontSize=10.sp)
+                                    if(report.optBoolean("reviewed")) {
+                                        Text("نتیجه نهایی: " + report.optString("finalWinner") + " • سکه منتقل‌شده: " + report.optInt("coinTransfer"),color=Color(0xFF69DDA4),fontSize=10.sp)
+                                        Text("تعداد درست/غلط ثبت‌شده: " + report.optJSONObject("correctIncorrectCounts").toString(),color=MutedColor,fontSize=9.sp)
+                                    }
                                     else {
                                         var finalWinner by remember(report.optString("id")) { mutableStateOf(report.optString("originalWinner")) }
                                         var prize by remember(report.optString("id")) { mutableStateOf("10") }
                                         OutlinedTextField(value=finalWinner,onValueChange={finalWinner=it.take(24)},label={Text("برندهٔ نهایی؛ خالی = مساوی")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                                         OutlinedTextField(value=prize,onValueChange={prize=it.filter { ch -> ch.isDigit() }.take(7)},label={Text("مقدار سکهٔ جایزه")},modifier=Modifier.fillMaxWidth(),singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
-                                        Button(onClick={ val res=httpServer?.resolveNameFamilyReport(httpServer!!.adminKey(),report.optString("id"),finalWinner,prize.toIntOrNull() ?: 0); if(res?.optBoolean("success")==true) { reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("finalWinner",finalWinner).put("coinTransfer",res.optInt("coinTransfer")) else old }; adminMessage="نتیجه اصلاح شد و " + res.optInt("coinTransfer") + " سکه منتقل شد." } else adminMessage="اصلاح نتیجه ناموفق بود." },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("ثبت نتیجه و انتقال سکه")}
+                                        Button(onClick={
+                                            val countJson=JSONObject()
+                                            reviewCounts.forEach { (playerName,values) -> countJson.put(playerName,JSONObject().put("correct",values.first.toIntOrNull() ?: 0).put("wrong",values.second.toIntOrNull() ?: 0)) }
+                                            val res=httpServer?.resolveNameFamilyReport(httpServer!!.adminKey(),report.optString("id"),finalWinner,prize.toIntOrNull() ?: 0,countJson)
+                                            if(res?.optBoolean("success")==true) {
+                                                reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("finalWinner",finalWinner).put("coinTransfer",res.optInt("coinTransfer")).put("correctIncorrectCounts",countJson) else old }
+                                                adminMessage="نتیجه اصلاح شد و " + res.optInt("coinTransfer") + " سکه منتقل شد."
+                                            } else adminMessage="اصلاح نتیجه ناموفق بود."
+                                        },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("ثبت نتیجه و انتقال سکه")}
                                     }
                                 }
                             }
