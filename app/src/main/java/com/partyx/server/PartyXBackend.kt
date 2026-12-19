@@ -1222,7 +1222,10 @@ class PartyXBackend(private val root: File) {
                 val energy = JSONObject()
                 for (i in 0 until players.length()) {
                     val playerName = players.optString(i)
-                    towers.put(playerName, state.getJSONObject("creatureEvent").optInt("towerHealth", 900))
+                    val towerHp = state.getJSONObject("creatureEvent").optInt("towerHealth", 900)
+                    towers.put(playerName, towerHp)
+                    towers.put("${playerName}_lane0", towerHp)
+                    towers.put("${playerName}_lane1", towerHp)
                     energy.put(playerName, state.getJSONObject("creatureEvent").optInt("energyMax", 10))
                     creatureProfile(playerName)
                 }
@@ -2066,9 +2069,14 @@ class PartyXBackend(private val root: File) {
             } else {
                 val nextPosition = unit.optDouble("position") + 0.65
                 if (nextPosition >= 6.0) {
-                    towers.put(enemy, (towers.optInt(enemy, event.optInt("towerHealth", 900)) - unit.optInt("damage")).coerceAtLeast(0))
+                    val laneTowerKey = "${enemy}_lane$lane"
+                    val laneHp = (towers.optInt(laneTowerKey, event.optInt("towerHealth", 900)) - unit.optInt("damage")).coerceAtLeast(0)
+                    towers.put(laneTowerKey, laneHp)
+                    val lane0Down = towers.optInt("${enemy}_lane0", event.optInt("towerHealth", 900)) <= 0
+                    val lane1Down = towers.optInt("${enemy}_lane1", event.optInt("towerHealth", 900)) <= 0
+                    towers.put(enemy, towers.optInt("${enemy}_lane0", 0) + towers.optInt("${enemy}_lane1", 0))
                     units.remove(i)
-                    if (towers.optInt(enemy) <= 0) current.put("result", "won").put("winner", owner)
+                    if (lane0Down && lane1Down) current.put("result", "won").put("winner", owner)
                 } else unit.put("position", nextPosition).put("nextMoveAt", now + 1800L)
             }
         }
@@ -2077,8 +2085,8 @@ class PartyXBackend(private val root: File) {
             now - current.optLong("startedAt", now) >= event.optInt("matchDurationSeconds", 180) * 1000L) {
             val first = players.optString(0)
             val second = players.optString(1)
-            val firstHp = towers.optInt(first, 0)
-            val secondHp = towers.optInt(second, 0)
+            val firstHp = towers.optInt("${first}_lane0",0) + towers.optInt("${first}_lane1",0)
+            val secondHp = towers.optInt("${second}_lane0",0) + towers.optInt("${second}_lane1",0)
             val winner = if (firstHp == secondHp) "" else if (firstHp > secondHp) first else second
             current.put("result", if (winner.isBlank()) "draw" else "won").put("winner", winner)
         }
