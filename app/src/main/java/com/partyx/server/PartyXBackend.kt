@@ -242,6 +242,40 @@ class PartyXBackend(private val root: File) {
     private fun normalizePersianAnswer(value: String): String =
         value.trim().lowercase().replace("ي","ی").replace("ك","ک").replace("‌","").replace(" ","")
 
+    private fun completeTimedNameFamilyRound(current: JSONObject, players: JSONArray) {
+        val submissions = current.optJSONObject("submissions") ?: JSONObject()
+        val fields = mutableListOf<String>()
+        val categories = state.optJSONObject("nameFamilyCategories") ?: JSONObject()
+        val keys = categories.keys()
+        while (keys.hasNext()) { val field = keys.next(); if (categories.optJSONObject(field)?.optBoolean("enabled", false) == true) fields.add(field) }
+        val scores = JSONObject()
+        for (i in 0 until players.length()) scores.put(players.optString(i), 0)
+        for (field in fields) {
+            for (i in 0 until players.length()) {
+                val playerName = players.optString(i)
+                val value = submissions.optJSONObject(playerName)?.optString(field).orEmpty().trim()
+                if (value.isNotBlank()) {
+                    val otherBlank = (0 until players.length()).any { j ->
+                        val other = players.optString(j)
+                        other != playerName && submissions.optJSONObject(other)?.optString(field).isNullOrBlank()
+                    }
+                    scores.put(playerName, scores.optInt(playerName) + if (otherBlank) 2 else 1)
+                }
+            }
+        }
+        var winner = ""
+        var best = -1
+        var tied = false
+        for (i in 0 until players.length()) {
+            val name = players.optString(i)
+            val score = scores.optInt(name)
+            if (score > best) { best = score; winner = name; tied = false }
+            else if (score == best) tied = true
+        }
+        if (tied) winner = ""
+        current.put("scores", scores).put("winner", winner).put("result", "round_complete")
+    }
+
     private fun isKnownNameFamilyAnswer(field: String, value: String): Boolean {
         val dictionaries = mapOf(
             "name" to setOf("آرین","آرتین","امیر","علی","احمد","امین","اشکان","پارسا","پرهام","پویان","پویا","پدرام","پریناز","پریا","ترانه","تارا","تینا","جواد","جمال","حسین","حامد","حمید","خسرو","دانیال","داریوش","رضا","رامین","رها","ریحانه","سارا","سامان","سینا","سحر","شایان","شهاب","شیما","صبا","طاها","طناز","عرفان","عسل","فاطمه","فرزاد","فرهاد","کیان","کیانا","محمد","مریم","مهدی","مهسا","نازنین","نرگس","نیما","نگار","هانیه","یاسمن"),
@@ -1215,11 +1249,14 @@ class PartyXBackend(private val root: File) {
             if (subs.length() < players.length() && now - gameState.optLong("turnStartedAt",now) >= seconds * 1000L) {
                 val timedOut = players.optString(index)
                 val empty = JSONObject()
+                val verdict = JSONObject()
                 val keys = (state.optJSONObject("nameFamilyCategories") ?: JSONObject()).keys()
-                while(keys.hasNext()) { val field=keys.next(); if(state.optJSONObject("nameFamilyCategories")?.optJSONObject(field)?.optBoolean("enabled",false)==true) empty.put(field,"") }
+                while(keys.hasNext()) { val field=keys.next(); if(state.optJSONObject("nameFamilyCategories")?.optJSONObject(field)?.optBoolean("enabled",false)==true) { empty.put(field,""); verdict.put(field,"timeout") } }
                 subs.put(timedOut,empty)
+                (gameState.optJSONObject("rawSubmissions") ?: JSONObject().also { gameState.put("rawSubmissions",it) }).put(timedOut,JSONObject(empty.toString()))
+                (gameState.optJSONObject("validation") ?: JSONObject().also { gameState.put("validation",it) }).put(timedOut,verdict)
                 gameState.put("turnIndex",(index+1)%players.length()).put("turnStartedAt",now)
-                if(subs.length() >= players.length()) gameState.put("result","round_complete").put("winner","")
+                if(subs.length() >= players.length()) completeTimedNameFamilyRound(gameState,players)
                 save()
             }
         }
