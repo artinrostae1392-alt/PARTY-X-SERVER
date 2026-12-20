@@ -574,6 +574,27 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true).put("username", account.optString("username")).put("banned", banned)
     }
 
+    fun submitGameDebugReport(username: String, input: JSONObject): JSONObject = synchronized(lock) {
+        val game = input.optString("game").trim().take(40)
+        val matchId = input.optString("matchId").trim().take(80)
+        val message = input.optString("message").trim().take(3000)
+        if (game.isBlank() || message.isBlank()) return@synchronized JSONObject().put("error", "invalid_report")
+        val now = System.currentTimeMillis()
+        val rateKey = accountKey(username)
+        val rateMap = state.optJSONObject("debugReportRate") ?: JSONObject().also { state.put("debugReportRate", it) }
+        if (now - rateMap.optLong(rateKey, 0L) < 30000L) return@synchronized JSONObject().put("error", "rate_limited")
+        rateMap.put(rateKey, now)
+        val reports = state.optJSONArray("debugReports") ?: JSONArray().also { state.put("debugReports", it) }
+        val report = JSONObject().put("id", UUID.randomUUID().toString())
+            .put("username", username.take(32)).put("game", game).put("matchId", matchId)
+            .put("message", message).put("appVersion", input.optString("appVersion").take(20))
+            .put("createdAt", now).put("status", "new")
+        reports.put(report)
+        while (reports.length() > 200) reports.remove(0)
+        save()
+        JSONObject().put("success", true).put("reportId", report.optString("id"))
+    }
+
     fun adminWarnPlayer(key: String, usernameInput: String, messageInput: String): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
         val username = usernameInput.trim().removePrefix("@")
