@@ -15,6 +15,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun grantCoins(username:String,amount:Int):JSONObject=backend.adminGrantCoins(username,amount)
     fun grantGems(username:String,amount:Int):JSONObject=backend.adminGrantGems(username,amount)
     fun grantItem(username:String,itemId:String):JSONObject=backend.adminGrantItem(username,itemId)
+    fun shopCatalog():JSONObject=backend.shop()
     fun updateShopPrice(key:String,itemId:String,originalPrice:Int,salePrice:Int,saleEnabled:Boolean):JSONObject=backend.adminUpdateShopPrice(key,itemId,originalPrice,salePrice,saleEnabled)
     fun dashboardStats():JSONObject=backend.dashboardStats()
     fun adminPlayers():JSONObject=backend.adminPlayers()
