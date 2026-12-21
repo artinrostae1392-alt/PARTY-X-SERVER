@@ -132,6 +132,12 @@ class MainActivity : ComponentActivity() {
     var giftTarget by remember { mutableStateOf("") }
     var giftCoins by remember { mutableStateOf("100") }
     var giftItem by remember { mutableStateOf("frame_gold") }
+    var shopAdminRows by remember { mutableStateOf(listOf<JSONObject>()) }
+    var shopAdminItemId by remember { mutableStateOf("") }
+    var shopAdminOriginal by remember { mutableStateOf("") }
+    var shopAdminSale by remember { mutableStateOf("") }
+    var shopAdminSaleEnabled by remember { mutableStateOf(true) }
+    var shopAdminMenu by remember { mutableStateOf(false) }
     var giftMenuExpanded by remember { mutableStateOf(false) }
     var giftMode by remember { mutableStateOf("coins") }
     var allPlayers by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -577,6 +583,78 @@ class MainActivity : ComponentActivity() {
                             },enabled=supportRecipient.isNotBlank() && supportText.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=10.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ارسال پیام رسمی",fontWeight=FontWeight.Bold) }
                         }
                         if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
+                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
+                "مدیریت فروشگاه" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("مدیریت قیمت و تخفیف فروشگاه",color=Gold,fontSize=21.sp,fontWeight=FontWeight.Black)
+                        Text("قیمت اصلی جدا ذخیره می‌شود؛ با حذف تخفیف، همان قیمت اصلی برمی‌گردد.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
+                        val selectedShopItem=shopAdminRows.firstOrNull { it.optString("id")==shopAdminItemId }
+                        Box(Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick={shopAdminMenu=true},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
+                                Text(selectedShopItem?.optString("name") ?: "انتخاب آیتم فروشگاه")
+                                Spacer(Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown,null)
+                            }
+                            DropdownMenu(expanded=shopAdminMenu,onDismissRequest={shopAdminMenu=false}) {
+                                shopAdminRows.forEach { item ->
+                                    DropdownMenuItem(text={Text(item.optString("name"))},onClick={
+                                        shopAdminItemId=item.optString("id")
+                                        val gem=item.optInt("originalGemPrice")>0
+                                        shopAdminOriginal=(if(gem)item.optInt("originalGemPrice") else item.optInt("originalPrice",item.optInt("price"))).toString()
+                                        shopAdminSale=(if(gem)item.optInt("saleGemPrice") else item.optInt("salePrice")).let { if(it>0) it.toString() else "" }
+                                        shopAdminSaleEnabled=item.optBoolean("saleEnabled",false)
+                                        shopAdminMenu=false
+                                    })
+                                }
+                            }
+                        }
+                        if(selectedShopItem!=null) {
+                            val gem=selectedShopItem.optInt("originalGemPrice")>0
+                            val currency=if(gem) "جم" else "سکه"
+                            val original=shopAdminOriginal.toIntOrNull() ?: 0
+                            val sale=shopAdminSale.toIntOrNull() ?: 0
+                            OutlinedTextField(value=shopAdminOriginal,onValueChange={shopAdminOriginal=it.filter(Char::isDigit).take(9)},label={Text("قیمت اصلی ($currency)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=10.dp))
+                            OutlinedTextField(value=shopAdminSale,onValueChange={shopAdminSale=it.filter(Char::isDigit).take(9)},label={Text("قیمت تخفیفی ($currency)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                            Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { Text("فعال‌سازی تخفیف",color=Cream,fontWeight=FontWeight.Bold); Text("با خاموش‌کردن، قیمت اصلی برمی‌گردد.",color=MutedColor,fontSize=10.sp) }
+                                Switch(checked=shopAdminSaleEnabled,onCheckedChange={shopAdminSaleEnabled=it})
+                            }
+                            if(shopAdminSaleEnabled && original>sale && sale>0) {
+                                Surface(color=Color(0xFF3B2D18),shape=RoundedCornerShape(13.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.5f)),modifier=Modifier.fillMaxWidth().padding(top=8.dp)) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("پیش‌نمایش پیام تخفیف",color=Gold,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                                        Text("تخفیف ویژه! قیمت \${selectedShopItem.optString("name")} از $original $currency به $sale $currency کاهش یافت!",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
+                                    }
+                                }
+                            }
+                            Button(onClick={
+                                val server=httpServer
+                                if(!running || server==null) adminMessage="ابتدا سرور را روشن کن."
+                                else if(original<=0 || (shopAdminSaleEnabled && (sale<=0 || sale>=original))) adminMessage="قیمت تخفیفی باید بیشتر از صفر و کمتر از قیمت اصلی باشد."
+                                else {
+                                    val result=server.updateShopPrice(server.adminKey(),shopAdminItemId,original,sale,shopAdminSaleEnabled)
+                                    if(result.optBoolean("success")) {
+                                        shopAdminRows=server.shopCatalog().optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: shopAdminRows
+                                        adminMessage=if(shopAdminSaleEnabled) "تخفیف ذخیره شد و در فروشگاه نمایش داده می‌شود." else "قیمت اصلی ذخیره شد."
+                                    } else adminMessage=if(result.optString("error")=="invalid_price") "قیمت‌ها معتبر نیستند." else "ذخیره قیمت ناموفق بود."
+                                }
+                            },modifier=Modifier.fillMaxWidth().padding(top=12.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ذخیره قیمت و اعمال تخفیف",fontWeight=FontWeight.Bold) }
+                            OutlinedButton(onClick={
+                                shopAdminSaleEnabled=false
+                                val server=httpServer
+                                if(!running || server==null) adminMessage="ابتدا سرور را روشن کن."
+                                else {
+                                    val result=server.updateShopPrice(server.adminKey(),shopAdminItemId,original,0,false)
+                                    if(result.optBoolean("success")) {
+                                        shopAdminRows=server.shopCatalog().optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: shopAdminRows
+                                        shopAdminSale=""
+                                        adminMessage="تخفیف حذف شد؛ قیمت اصلی برگشت."
+                                    } else adminMessage="بازگرداندن قیمت ناموفق بود."
+                                }
+                            },modifier=Modifier.fillMaxWidth().padding(top=7.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) { Text("حذف تخفیف و بازگرداندن قیمت اصلی") }
+                        }
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=10.dp))
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
@@ -1459,6 +1537,19 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Column(verticalArrangement=Arrangement.spacedBy(9.dp)) {
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                                ServerTile(Icons.Default.LocalOffer,"مدیریت فروشگاه",Color(0xFFFFC857)) {
+                                    shopAdminRows=httpServer?.shopCatalog()?.optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: emptyList()
+                                    shopAdminRows.firstOrNull()?.let { item ->
+                                        shopAdminItemId=item.optString("id")
+                                        val gem=item.optInt("originalGemPrice")>0
+                                        shopAdminOriginal=(if(gem)item.optInt("originalGemPrice") else item.optInt("originalPrice",item.optInt("price"))).toString()
+                                        shopAdminSale=(if(gem)item.optInt("saleGemPrice") else item.optInt("salePrice")).let { if(it>0) it.toString() else "" }
+                                        shopAdminSaleEnabled=item.optBoolean("saleEnabled",false)
+                                    }
+                                    page="مدیریت فروشگاه"
+                                }
+                            }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.People,"بازیکنان",Color(0xFF58B89A)){page="بازیکنان"}
                                 ServerTile(Icons.Default.Analytics,"آمار و کلن‌ها",Color(0xFF65A7D8)){page="آمار و کلن‌ها"}
