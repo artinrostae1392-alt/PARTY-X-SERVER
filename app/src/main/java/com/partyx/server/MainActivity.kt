@@ -15,6 +15,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -771,7 +774,22 @@ class MainActivity : ComponentActivity() {
                                     if(drawingReport) {
                                         Text("گزارش‌دهنده: @${report.optString("reporter")}  •  نقاش: @${report.optString("target")}",color=Gold,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                                         Text("مسابقه: ${report.optString("matchId")}  •  کلمهٔ تعیین‌شده: ${report.optString("word")}",color=Cream,fontSize=10.sp,modifier=Modifier.padding(top=4.dp))
-                                        Text("تعداد حرکت‌های ثبت‌شده: ${report.optJSONArray("strokes")?.length() ?: 0}",color=MutedColor,fontSize=10.sp)
+                                        val evidenceStrokes = report.optJSONArray("strokes") ?: JSONArray()
+                                        Text("تعداد حرکت‌های ثبت‌شده: ${evidenceStrokes.length()}",color=MutedColor,fontSize=10.sp)
+                                        Canvas(Modifier.fillMaxWidth().height(130.dp).padding(top=6.dp).background(Color(0xFFFFFCF3),RoundedCornerShape(10.dp))) {
+                                            for (strokeIndex in 0 until evidenceStrokes.length()) {
+                                                val stroke=evidenceStrokes.optJSONObject(strokeIndex) ?: continue
+                                                val points=stroke.optJSONArray("points") ?: continue
+                                                val color=try { Color(android.graphics.Color.parseColor(stroke.optString("color","#172554"))) } catch (_:Exception) { Color(0xFF172554) }
+                                                for (pointIndex in 1 until points.length()) {
+                                                    val a=points.optJSONObject(pointIndex-1) ?: continue
+                                                    val b=points.optJSONObject(pointIndex) ?: continue
+                                                    drawLine(color,Offset((a.optDouble("x")*size.width).toFloat(),(a.optDouble("y")*size.height).toFloat()),
+                                                        Offset((b.optDouble("x")*size.width).toFloat(),(b.optDouble("y")*size.height).toFloat()),
+                                                        strokeWidth=(stroke.optDouble("width",5.0)*density).toFloat(),cap=StrokeCap.Round)
+                                                }
+                                            }
+                                        }
                                     } else if(report.optBoolean("gameReport")) Text("پاسخ: ${report.optString("answer")}  •  موضوع: ${report.optString("field")}  •  حرف: ${report.optString("letter")}  •  مسابقه: ${report.optString("matchId")}",color=Gold,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                                     Text(when(report.optString("decision")) { "accepted" -> "تأیید مدیر: پاسخ درست است"; "rejected" -> "تأیید مدیر: پاسخ ربات درست است"; else -> if(report.optBoolean("reviewed")) "رسیدگی شده" else "در انتظار بررسی" },color=if(report.optBoolean("reviewed")) Color(0xFF63DDA4) else Color(0xFFFF9A83),fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                                     if(!report.optBoolean("reviewed")) {
