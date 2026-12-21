@@ -369,6 +369,10 @@ class PartyXBackend(private val root: File) {
         val accounts = state.getJSONObject("accounts")
         val account = accounts.optJSONObject(accountKey(usernameInput))
             ?: return@synchronized JSONObject().put("error", "account_not_found")
+        if (account.optBoolean("banned", false) && account.optLong("banUntil", 0L) > 0L && System.currentTimeMillis() >= account.optLong("banUntil")) {
+            account.put("banned", false).put("banUntil", 0L).put("banReason", "")
+            save()
+        }
         if (account.optBoolean("banned", false)) return@synchronized JSONObject().put("error", "account_banned").put("banReason", account.optString("banReason"))
         if (!account.has("recoveryCodeEnc")) {
             if (account.has("passwordHash")) {
@@ -412,7 +416,15 @@ class PartyXBackend(private val root: File) {
         val digest = tokenDigest(token)
         val username = sessions[digest] ?: return@synchronized null
         val account = state.getJSONObject("accounts").optJSONObject(accountKey(username))
-        if (account == null || account.optBoolean("banned", false)) {
+        if (account == null) {
+            sessions.remove(digest); state.getJSONObject("sessions").remove(digest); save()
+            return@synchronized null
+        }
+        if (account.optBoolean("banned", false) && account.optLong("banUntil", 0L) > 0L && System.currentTimeMillis() >= account.optLong("banUntil")) {
+            account.put("banned", false).put("banUntil", 0L).put("banReason", "")
+            save()
+        }
+        if (account.optBoolean("banned", false)) {
             sessions.remove(digest); state.getJSONObject("sessions").remove(digest); save()
             return@synchronized null
         }
@@ -733,6 +745,13 @@ class PartyXBackend(private val root: File) {
                 val hours = banHours.coerceIn(1, 24 * 365)
                 account.put("banned", true).put("banReason", "تخلف تأییدشده در نقاشی و حدس")
                     .put("banUntil", System.currentTimeMillis() + hours * 3_600_000L)
+                val sessionIterator = sessions.entries.iterator()
+                while (sessionIterator.hasNext()) {
+                    val entry = sessionIterator.next()
+                    if (entry.value.equals(target, true)) {
+                        state.getJSONObject("sessions").remove(entry.key); sessionIterator.remove()
+                    }
+                }
                 report.put("banHours", hours)
             }
         }
