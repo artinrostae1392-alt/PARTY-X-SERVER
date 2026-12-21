@@ -27,6 +27,7 @@ class PartyXBackend(private val root: File) {
         if (!adminKeyFile.exists()) adminKeyFile.writeText(UUID.randomUUID().toString().replace("-", ""))
         state = if (stateFile.isFile) try { JSONObject(stateFile.readText()) } catch (_: Exception) { JSONObject() } else JSONObject()
         if (!state.has("players")) state.put("players", JSONObject())
+        if (!state.has("shopPricing")) state.put("shopPricing", JSONObject())
         if (!state.has("rooms")) state.put("rooms", JSONObject())
         if (!state.has("publicQueues")) state.put("publicQueues", JSONObject())
         if (!state.has("publicMatches")) state.put("publicMatches", JSONObject())
@@ -870,8 +871,24 @@ class PartyXBackend(private val root: File) {
     fun shop(): JSONObject {
         val items = JSONArray()
         fun add(id: String, name: String, type: String, price: Int = 0, gemPrice: Int = 0, preview: String = "✨", category: String = "ویژه") {
+            val pricing = state.optJSONObject("shopPricing")?.optJSONObject(id) ?: JSONObject()
+            val basePrice = pricing.optInt("originalPrice", price).coerceAtLeast(0)
+            val baseGemPrice = pricing.optInt("originalGemPrice", gemPrice).coerceAtLeast(0)
+            val saleEnabled = pricing.optBoolean("saleEnabled", false)
+            val salePrice = pricing.optInt("salePrice", 0).coerceAtLeast(0)
+            val saleGemPrice = pricing.optInt("saleGemPrice", 0).coerceAtLeast(0)
+            val finalCoins = if (saleEnabled && basePrice > 0) salePrice.coerceIn(0, basePrice) else basePrice
+            val finalGems = if (saleEnabled && baseGemPrice > 0) saleGemPrice.coerceIn(0, baseGemPrice) else baseGemPrice
+            val currency = if (baseGemPrice > 0) "جم" else "سکه"
+            val oldValue = if (baseGemPrice > 0) baseGemPrice else basePrice
+            val newValue = if (baseGemPrice > 0) finalGems else finalCoins
+            val promo = if (saleEnabled && newValue < oldValue) "تخفیف ویژه! قیمت $name از $oldValue $currency به $newValue $currency کاهش یافت!" else ""
             items.put(JSONObject().put("id", id).put("name", name).put("type", type)
-                .put("price", price).put("gemPrice", gemPrice).put("preview", preview).put("category", category))
+                .put("price", finalCoins).put("gemPrice", finalGems)
+                .put("originalPrice", basePrice).put("originalGemPrice", baseGemPrice)
+                .put("salePrice", salePrice).put("saleGemPrice", saleGemPrice)
+                .put("saleEnabled", saleEnabled && newValue < oldValue).put("promoText", promo)
+                .put("preview", preview).put("category", category))
         }
         add("frame_gold", "قاب طلایی افسانه‌ای", "profile_frame", gemPrice=3, preview="👑", category="قاب")
         add("frame_neon", "قاب نئون سایبری", "profile_frame", gemPrice=4, preview="💠", category="قاب")
@@ -905,6 +922,30 @@ class PartyXBackend(private val root: File) {
         add("chat_bubble_gold", "حباب چت طلایی", "chat_cosmetic", gemPrice=3, preview="💬", category="چت")
         add("profile_aura", "هاله پروفایل", "profile_cosmetic", gemPrice=6, preview="🌟", category="ویژه")
         return JSONObject().put("items", items)
+    }
+
+    fun adminUpdateShopPrice(key: String, itemIdInput: String, originalPriceInput: Int, salePriceInput: Int, saleEnabled: Boolean): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val itemId = itemIdInput.trim().take(64)
+        val catalog = shop().getJSONArray("items")
+        val item = (0 until catalog.length()).mapNotNull { catalog.optJSONObject(it) }.firstOrNull { it.optString("id") == itemId }
+            ?: return@synchronized JSONObject().put("error", "shop_item_not_found")
+        val gemItem = item.optInt("originalGemPrice") > 0
+        val original = originalPriceInput.coerceIn(0, 100000000)
+        val sale = salePriceInput.coerceIn(0, 100000000)
+        if (original <= 0 || (saleEnabled && (sale <= 0 || sale >= original)))
+            return@synchronized JSONObject().put("error", "invalid_price")
+        val pricing = state.getJSONObject("shopPricing")
+        val saved = JSONObject()
+            .put("originalPrice", if (gemItem) item.optInt("originalPrice") else original)
+            .put("originalGemPrice", if (gemItem) original else item.optInt("originalGemPrice"))
+            .put("salePrice", if (gemItem) item.optInt("salePrice") else sale)
+            .put("saleGemPrice", if (gemItem) sale else item.optInt("saleGemPrice"))
+            .put("saleEnabled", saleEnabled)
+        pricing.put(itemId, saved)
+        save()
+        val updated = shop().getJSONArray("items").let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.first { it.optString("id") == itemId } }
+        JSONObject().put("success", true).put("item", JSONObject(updated.toString()))
     }
 
     fun exchangeGems(usernameInput: String, gemsInput: Int): JSONObject = synchronized(lock) {
