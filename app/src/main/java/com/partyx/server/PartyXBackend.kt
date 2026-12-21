@@ -896,6 +896,12 @@ class PartyXBackend(private val root: File) {
         add("sticker_unicorn", "پک تک‌شاخ رنگین", "animated_sticker", price=220, preview="🦄", category="ایموجی")
         add("sticker_robot", "پک ربات نئون", "animated_sticker", price=190, preview="🤖", category="ایموجی")
         add("sticker_diamond", "پک الماس درخشان", "animated_sticker", gemPrice=2, preview="💎", category="ایموجی")
+        add("drawing_canvas_sky", "بوم آسمان", "drawing_canvas", price=180, preview="☁️", category="بوم نقاشی")
+        add("drawing_canvas_rose", "بوم صورتی", "drawing_canvas", price=220, preview="🌸", category="بوم نقاشی")
+        add("drawing_canvas_night", "بوم شب", "drawing_canvas", price=280, preview="🌙", category="بوم نقاشی")
+        add("drawing_canvas_mint", "بوم نعنایی", "drawing_canvas", price=240, preview="🍃", category="بوم نقاشی")
+        add("drawing_canvas_sunset", "بوم غروب", "drawing_canvas", gemPrice=2, preview="🌅", category="بوم نقاشی")
+        add("drawing_canvas_rainbow", "بوم رنگین‌کمانی", "drawing_canvas", gemPrice=3, preview="🌈", category="بوم نقاشی")
         add("chat_bubble_gold", "حباب چت طلایی", "chat_cosmetic", gemPrice=3, preview="💬", category="چت")
         add("profile_aura", "هاله پروفایل", "profile_cosmetic", gemPrice=6, preview="🌟", category="ویژه")
         return JSONObject().put("items", items)
@@ -953,6 +959,7 @@ class PartyXBackend(private val root: File) {
             itemId.startsWith("frame_") -> p.put("equippedFrame", itemId)
             itemId.startsWith("badge_") -> p.put("equippedBadge", itemId)
             itemId.startsWith("game_theme_") -> p.put("equippedGameTheme", itemId)
+            itemId.startsWith("drawing_canvas_") -> p.put("equippedDrawingCanvas", itemId)
             itemId.startsWith("profile_background_") -> p.put("equippedProfileBackground", itemId)
             else -> return@synchronized JSONObject().put("error", "item_not_equippable")
         }
@@ -1249,7 +1256,7 @@ class PartyXBackend(private val root: File) {
                     .put("drawer", order.first()).put("word", DrawingGuessWords.all.random())
                     .put("guesses", JSONObject()).put("correctGuessers", JSONArray())
                     .put("strokes", JSONArray()).put("reported", false).put("awarded", JSONArray())
-                    .put("turnsCompleted", 0)
+                    .put("turnsCompleted", 0).put("canvasId", player(order.first()).optString("equippedDrawingCanvas", ""))
             } else if (selectedGame == "اونو") {
                 val deck = mutableListOf<String>()
                 val colors = listOf("قرمز", "آبی", "سبز", "زرد")
@@ -1818,6 +1825,14 @@ class PartyXBackend(private val root: File) {
             val correctPlayers = current.optJSONArray("correctGuessers") ?: JSONArray().also { current.put("correctGuessers", it) }
             if (correct && (0 until correctPlayers.length()).none { correctPlayers.optString(it) == username }) correctPlayers.put(username)
         }
+        if (game == "نقاشی و حدس" && action.optString("type") == "set_canvas") {
+            if (username != current.optString("drawer")) return@synchronized JSONObject().put("error", "only_drawer_can_draw")
+            val itemId = action.optString("itemId").take(48)
+            if (!itemId.startsWith("drawing_canvas_")) return@synchronized JSONObject().put("error", "invalid_canvas")
+            val inventory = player(username).optJSONArray("inventory") ?: JSONArray()
+            if ((0 until inventory.length()).none { inventory.optString(it) == itemId }) return@synchronized JSONObject().put("error", "canvas_not_owned")
+            current.put("canvasId", itemId)
+        }
         if (game == "نقاشی و حدس" && action.optString("type") == "add_stroke") {
             if (username != current.optString("drawer")) return@synchronized JSONObject().put("error", "only_drawer_can_draw")
             val points = action.optJSONArray("points") ?: JSONArray()
@@ -1864,6 +1879,7 @@ class PartyXBackend(private val root: File) {
             else current.put("drawerIndex", nextIndex).put("drawer", order.optString(nextIndex))
                 .put("word", DrawingGuessWords.all.random()).put("guesses", JSONObject())
                 .put("correctGuessers", JSONArray()).put("strokes", JSONArray()).put("reported", false).put("awarded", JSONArray())
+                .put("canvasId", player(order.optString(nextIndex)).optString("equippedDrawingCanvas", ""))
         }
         if (game == "اسم و فامیل" && action.optString("type") == "submit_round") {
             if (current.optString("result").isNotEmpty()) return@synchronized JSONObject().put("error", "game_finished")
