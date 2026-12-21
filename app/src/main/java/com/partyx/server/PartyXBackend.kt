@@ -919,6 +919,10 @@ class PartyXBackend(private val root: File) {
         add("drawing_canvas_mint", "بوم نعنایی", "drawing_canvas", price=240, preview="🍃", category="بوم نقاشی")
         add("drawing_canvas_sunset", "بوم غروب", "drawing_canvas", gemPrice=2, preview="🌅", category="بوم نقاشی")
         add("drawing_canvas_rainbow", "بوم رنگین‌کمانی", "drawing_canvas", gemPrice=3, preview="🌈", category="بوم نقاشی")
+        add("drawing_brush_pink", "گچ صورتی", "drawing_brush", price=120, preview="🩷", category="قلم نقاشی")
+        add("drawing_brush_cyan", "گچ نئونی", "drawing_brush", price=180, preview="💠", category="قلم نقاشی")
+        add("drawing_brush_gold", "گچ طلایی", "drawing_brush", price=2, gemPrice=1, preview="✨", category="قلم نقاشی")
+        add("drawing_brush_violet", "گچ بنفش", "drawing_brush", price=160, preview="💜", category="قلم نقاشی")
         add("chat_bubble_gold", "حباب چت طلایی", "chat_cosmetic", gemPrice=3, preview="💬", category="چت")
         add("profile_aura", "هاله پروفایل", "profile_cosmetic", gemPrice=6, preview="🌟", category="ویژه")
         return JSONObject().put("items", items)
@@ -1257,6 +1261,8 @@ class PartyXBackend(private val root: File) {
 
 
     private fun advanceDrawingTurn(current: JSONObject, players: JSONArray) {
+        current.put("lastTurnGuessers", JSONArray(current.optJSONArray("correctGuessers")?.toString() ?: "[]"))
+
         val order = current.optJSONArray("drawerOrder") ?: JSONArray()
         val nextIndex = current.optInt("drawerIndex", 0) + 1
         if (nextIndex >= order.length()) {
