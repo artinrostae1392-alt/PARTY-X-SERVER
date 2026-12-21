@@ -711,6 +711,36 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("error", "report_not_found")
     }
 
+    fun adminResolveDrawingReport(key: String, reportId: String, action: String, coinPenalty: Int, banHours: Int): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        if (action !in setOf("reject", "review", "deduct", "ban")) return@synchronized JSONObject().put("error", "invalid_action")
+        val reports = state.getJSONArray("reports")
+        val report = (0 until reports.length()).mapNotNull { reports.optJSONObject(it) }
+            .firstOrNull { it.optString("id") == reportId && it.optString("reportType") == "drawing_cheat" }
+            ?: return@synchronized JSONObject().put("error", "report_not_found")
+        if (report.optBoolean("reviewed")) return@synchronized JSONObject().put("error", "already_reviewed")
+        val target = report.optString("target")
+        val account = state.getJSONObject("accounts").optJSONObject(accountKey(target))
+            ?: return@synchronized JSONObject().put("error", "user_not_found")
+        when (action) {
+            "deduct" -> {
+                val penalty = coinPenalty.coerceIn(0, 1_000_000)
+                val before = account.optInt("coins", 0)
+                account.put("coins", (before - penalty).coerceAtLeast(0))
+                report.put("penaltyCoins", minOf(before, penalty))
+            }
+            "ban" -> {
+                val hours = banHours.coerceIn(1, 24 * 365)
+                account.put("banned", true).put("banReason", "تخلف تأییدشده در نقاشی و حدس")
+                    .put("banUntil", System.currentTimeMillis() + hours * 3_600_000L)
+                report.put("banHours", hours)
+            }
+        }
+        report.put("reviewed", true).put("decision", action).put("reviewedAt", System.currentTimeMillis())
+        save()
+        JSONObject().put("success", true).put("decision", action).put("target", target)
+    }
+
     fun adminResetPurchases(key: String): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
         val players = state.getJSONObject("players"); val keys = players.keys(); var count = 0
@@ -2005,6 +2035,12 @@ class PartyXBackend(private val root: File) {
         save()
         val response = JSONObject(current.toString()).put("success", true)
         if (game == "دار کلمات") response.remove("word")
+        if (game == "نقاشی و حدس") {
+            if (username != current.optString("drawer")) response.remove("word")
+            val privateGuesses = response.optJSONObject("guesses") ?: JSONObject()
+            response.put("myGuess", privateGuesses.optString(username, ""))
+            response.remove("guesses")
+        }
         if (game == "اونو") {
             val allHands = response.optJSONObject("hands") ?: JSONObject()
             val own = allHands.optJSONArray(username) ?: JSONArray()
