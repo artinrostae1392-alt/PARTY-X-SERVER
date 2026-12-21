@@ -765,12 +765,47 @@ class MainActivity : ComponentActivity() {
                         reportRows.forEach { report ->
                             Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,(if(report.optBoolean("reviewed")) MutedColor else Color(0xFFFF9A83)).copy(alpha=.35f)),modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)) {
                                 Column(Modifier.padding(12.dp)) {
-                                    Text(if(report.optBoolean("gameReport")) "گزارش اصلاح ربات اسم‌وفامیل" else "@${report.optString("reporter")} گزارش کرده: @${report.optString("target")}",color=Cream,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                                    val drawingReport = report.optString("reportType") == "drawing_cheat"
+                                    Text(if(drawingReport) "گزارش تقلب در نقاشی و حدس" else if(report.optBoolean("gameReport")) "گزارش اصلاح ربات اسم‌وفامیل" else "@${report.optString("reporter")} گزارش کرده: @${report.optString("target")}",color=Cream,fontWeight=FontWeight.Bold,fontSize=12.sp)
                                     Text(report.optString("reason"),color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
-                                    if(report.optBoolean("gameReport")) Text("پاسخ: ${report.optString("answer")}  •  موضوع: ${report.optString("field")}  •  حرف: ${report.optString("letter")}  •  مسابقه: ${report.optString("matchId")}",color=Gold,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
+                                    if(drawingReport) {
+                                        Text("گزارش‌دهنده: @${report.optString("reporter")}  •  نقاش: @${report.optString("target")}",color=Gold,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
+                                        Text("مسابقه: ${report.optString("matchId")}  •  کلمهٔ تعیین‌شده: ${report.optString("word")}",color=Cream,fontSize=10.sp,modifier=Modifier.padding(top=4.dp))
+                                        Text("تعداد حرکت‌های ثبت‌شده: ${report.optJSONArray("strokes")?.length() ?: 0}",color=MutedColor,fontSize=10.sp)
+                                    } else if(report.optBoolean("gameReport")) Text("پاسخ: ${report.optString("answer")}  •  موضوع: ${report.optString("field")}  •  حرف: ${report.optString("letter")}  •  مسابقه: ${report.optString("matchId")}",color=Gold,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                                     Text(when(report.optString("decision")) { "accepted" -> "تأیید مدیر: پاسخ درست است"; "rejected" -> "تأیید مدیر: پاسخ ربات درست است"; else -> if(report.optBoolean("reviewed")) "رسیدگی شده" else "در انتظار بررسی" },color=if(report.optBoolean("reviewed")) Color(0xFF63DDA4) else Color(0xFFFF9A83),fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                                     if(!report.optBoolean("reviewed")) {
-                                        if(report.optBoolean("gameReport")) {
+                                        if(drawingReport) {
+                                            var penaltyCoins by remember(report.optString("id")) { mutableStateOf("100") }
+                                            var banHours by remember(report.optString("id")) { mutableStateOf("24") }
+                                            Text("پس از بررسی شواهد، یکی از تصمیم‌ها را انتخاب کن. هیچ جریمه‌ای پیش از تأیید مدیر اجرا نمی‌شود.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=7.dp))
+                                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                                OutlinedButton(onClick={
+                                                    val result=httpServer?.resolveDrawingReport(httpServer!!.adminKey(),report.optString("id"),"reject",0,0)
+                                                    if(result?.optBoolean("success")==true) reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","reject") else old }
+                                                    adminMessage=if(result?.optBoolean("success")==true) "گزارش رد شد؛ جریمه‌ای اعمال نشد." else "ثبت تصمیم ناموفق بود."
+                                                },modifier=Modifier.weight(1f)){Text("رد گزارش",color=Gold,fontSize=10.sp)}
+                                                OutlinedButton(onClick={
+                                                    val result=httpServer?.resolveDrawingReport(httpServer!!.adminKey(),report.optString("id"),"review",0,0)
+                                                    if(result?.optBoolean("success")==true) reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","review") else old }
+                                                    adminMessage=if(result?.optBoolean("success")==true) "گزارش بررسی شد؛ جریمه‌ای اعمال نشد." else "ثبت تصمیم ناموفق بود."
+                                                },modifier=Modifier.weight(1f)){Text("تأیید بدون جریمه",color=Gold,fontSize=10.sp)}
+                                            }
+                                            OutlinedTextField(value=penaltyCoins,onValueChange={penaltyCoins=it.filter(Char::isDigit).take(7)},label={Text("مقدار کسر سکه")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
+                                            Button(onClick={
+                                                val amount=penaltyCoins.toIntOrNull()?.coerceIn(0,1000000) ?: 0
+                                                val result=httpServer?.resolveDrawingReport(httpServer!!.adminKey(),report.optString("id"),"deduct",amount,0)
+                                                if(result?.optBoolean("success")==true) reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","deduct").put("penaltyCoins",result.optInt("penaltyCoins")) else old }
+                                                adminMessage=if(result?.optBoolean("success")==true) "تخلف تأیید شد و ${result.optInt("penaltyCoins")} سکه کسر شد." else "کسر سکه انجام نشد."
+                                            },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("تأیید تخلف و کسر سکه")}
+                                            OutlinedTextField(value=banHours,onValueChange={banHours=it.filter(Char::isDigit).take(5)},label={Text("مدت بن به ساعت (۱ تا ۸۷۶۰)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
+                                            Button(onClick={
+                                                val hours=banHours.toIntOrNull()?.coerceIn(1,8760) ?: 24
+                                                val result=httpServer?.resolveDrawingReport(httpServer!!.adminKey(),report.optString("id"),"ban",0,hours)
+                                                if(result?.optBoolean("success")==true) reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","ban").put("banHours",hours) else old }
+                                                adminMessage=if(result?.optBoolean("success")==true) "تخلف تأیید شد و بازیکن برای $hours ساعت بن شد." else "بن بازیکن انجام نشد."
+                                            },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF8B3C35),contentColor=Color.White)){Text("تأیید تخلف و بن موقت")}
+                                        } else if(report.optBoolean("gameReport")) {
                                             Row(Modifier.fillMaxWidth().padding(top=7.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                                                 Button(onClick={
                                                     val result=httpServer?.resolveReport(httpServer!!.adminKey(),report.optString("id"),"accepted")
