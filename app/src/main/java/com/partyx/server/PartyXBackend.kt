@@ -1398,10 +1398,12 @@ class PartyXBackend(private val root: File) {
         }
         if (match.optString("game") == "دار کلمات") visibleState.remove("word")
         if (match.optString("game") == "نقاشی و حدس") {
+            // Never expose the answer or submitted guesses through public state/events.
             if (username != visibleState.optString("drawer")) visibleState.remove("word")
             val guesses = visibleState.optJSONObject("guesses") ?: JSONObject()
             visibleState.put("myGuess", guesses.optString(username, ""))
             visibleState.remove("guesses")
+            visibleState.remove("events") // action events contain raw guess text
         }
         if (match.optString("game") == "اونو") {
             val allHands = visibleState.optJSONObject("hands") ?: JSONObject()
@@ -1843,14 +1845,16 @@ class PartyXBackend(private val root: File) {
         }
         if (game == "نقاشی و حدس" && action.optString("type") == "award_guesser") {
             if (username != current.optString("drawer")) return@synchronized JSONObject().put("error", "only_drawer_can_award")
+            if (current.optString("result").isNotBlank()) return@synchronized JSONObject().put("error", "game_finished")
             val target = action.optString("target")
             val correctPlayers = current.optJSONArray("correctGuessers") ?: JSONArray()
             if ((0 until correctPlayers.length()).none { correctPlayers.optString(it) == target }) return@synchronized JSONObject().put("error", "guesser_not_correct")
             val awarded = current.optJSONArray("awarded") ?: JSONArray().also { current.put("awarded", it) }
             if ((0 until awarded.length()).any { awarded.optString(it) == target }) return@synchronized JSONObject().put("error", "already_awarded")
-            val amount = action.optInt("coins", 1).coerceIn(0, 10000)
+            val amount = action.optInt("coins", 1).coerceIn(1, 10000)
             val account = state.getJSONObject("accounts").optJSONObject(accountKey(target)) ?: return@synchronized JSONObject().put("error", "user_not_found")
             account.put("coins", account.optInt("coins") + amount); awarded.put(target); save()
+            return@synchronized JSONObject().put("success", true).put("target", target).put("coins", amount).put("balance", account.optInt("coins"))
         }
         if (game == "نقاشی و حدس" && action.optString("type") == "next_drawer") {
             if (username != current.optString("drawer")) return@synchronized JSONObject().put("error", "only_drawer_can_advance")
