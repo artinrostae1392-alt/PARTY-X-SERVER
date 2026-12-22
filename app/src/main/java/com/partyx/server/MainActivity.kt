@@ -1187,6 +1187,7 @@ class MainActivity : ComponentActivity() {
                                         adminMessage=if(r?.optBoolean("success")==true) "اخطار برای @${player.optString("username")} ثبت شد." else "ثبت اخطار ناموفق بود."
                                         if(r?.optBoolean("success")==true) warningText=""
                                     },enabled=warningText.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=5.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)){ Text("ارسال اخطار به بازیکن") }
+                                    OutlinedButton(onClick={deletePlayerTarget=player.optString("username")},modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color(0xFFFF766A))) { Icon(Icons.Default.DeleteForever,null); Text("  حذف کامل حساب") }
                                     OutlinedButton(onClick={
                                         val result=httpServer?.regeneratePlayerRecoveryCode(httpServer!!.adminKey(),player.optString("username"))
                                         if(result?.optBoolean("success")==true) {
