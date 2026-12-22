@@ -159,8 +159,7 @@ class PartyXBackend(private val root: File) {
         if(input.has("matchWaitSeconds")) config.put("matchWaitSeconds",input.optInt("matchWaitSeconds",20).coerceIn(5,60))
         if(input.has("winCoins")) config.put("winCoins",input.optInt("winCoins",10).coerceIn(0,1000000))
         if(input.has("lossCoins")) config.put("lossCoins",input.optInt("lossCoins",0).coerceIn(0,1000000))
-        if(input.has("winGems")) config.put("winGems",input.optInt("winGems",0).coerceIn(0,1000000))
-        if(input.has("lossGems")) config.put("lossGems",input.optInt("lossGems",0).coerceIn(0,1000000))
+        config.put("winGems", 0).put("lossGems", 0)
         if(input.has("winXp")) config.put("winXp",input.optInt("winXp",25).coerceIn(0,1000000))
         if(input.has("lossXp")) config.put("lossXp",input.optInt("lossXp",5).coerceIn(0,1000000))
         if(input.has("winTrophies")) config.put("winTrophies",input.optInt("winTrophies",3).coerceIn(0,1000000))
@@ -534,6 +533,7 @@ class PartyXBackend(private val root: File) {
                 .put("username", username)
                 .put("displayName", account.optString("displayName", username))
                 .put("coins", stats.optInt("coins", 0))
+                .put("gems", stats.optInt("gems", 0))
                 .put("wins", stats.optInt("wins", 0))
                 .put("losses", stats.optInt("losses", 0))
                 .put("trophies", stats.optInt("trophies", 0))
@@ -587,6 +587,41 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true).put("username", account.optString("username")).put("banned", banned)
     }
 
+    fun adminDeletePlayer(key: String, usernameInput: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val username = usernameInput.trim().removePrefix("@").take(24)
+        val accountId = accountKey(username)
+        val accounts = state.getJSONObject("accounts")
+        val account = accounts.optJSONObject(accountId) ?: return@synchronized JSONObject().put("error", "user_not_found")
+        val canonical = account.optString("username", username)
+        val canonicalKey = accountKey(canonical)
+        val sessionIterator = sessions.entries.iterator()
+        while (sessionIterator.hasNext()) {
+            val entry = sessionIterator.next()
+            if (entry.value.equals(canonical, true)) {
+                state.getJSONObject("sessions").remove(entry.key)
+                sessionIterator.remove()
+            }
+        }
+        accounts.remove(accountId)
+        val players = state.getJSONObject("players")
+        players.remove(canonical)
+        players.remove(canonicalKey)
+        state.getJSONObject("presence").remove(canonical)
+        listOf("socialMessages", "reports", "debugReports").forEach { arrayName ->
+            val array = state.optJSONArray(arrayName) ?: return@forEach
+            val kept = JSONArray()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val fields = listOf("username", "sender", "recipient", "from", "to", "owner", "player", "reportedUser")
+                val referencesUser = fields.any { field -> item.optString(field).equals(canonical, true) }
+                if (!referencesUser) kept.put(item)
+            }
+            state.put(arrayName, kept)
+        }
+        save()
+        JSONObject().put("success", true).put("username", canonical).put("sessionsRevoked", true).put("accountDeleted", true)
+    }
     fun submitGameDebugReport(username: String, input: JSONObject): JSONObject = synchronized(lock) {
         val game = input.optString("game").trim().take(40)
         val matchId = input.optString("matchId").trim().take(80)
@@ -953,6 +988,7 @@ class PartyXBackend(private val root: File) {
     }
 
     fun exchangeGems(usernameInput: String, gemsInput: Int): JSONObject = synchronized(lock) {
+        return@synchronized JSONObject().put("error", "gem_exchange_disabled")
         val gems = gemsInput.coerceIn(1, 10)
         if (gems != gemsInput) return@synchronized JSONObject().put("error", "invalid_gem_amount")
         val p = player(usernameInput)
@@ -981,6 +1017,7 @@ class PartyXBackend(private val root: File) {
         }
         val gemPrice = item.optInt("gemPrice")
         val coinPrice = item.optInt("price")
+        if (gemPrice > 0) return@synchronized JSONObject().put("error", "gem_purchase_disabled")
         if (gemPrice > 0) {
             if (p.optInt("gems") < gemPrice) return@synchronized JSONObject().put("error", "not_enough_gems")
             p.put("gems", p.optInt("gems") - gemPrice)
