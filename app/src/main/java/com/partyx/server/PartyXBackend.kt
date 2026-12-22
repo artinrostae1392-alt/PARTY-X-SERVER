@@ -1524,12 +1524,14 @@ class PartyXBackend(private val root: File) {
             val clean = textInput.trim().take(240)
             if (clean.isBlank()) return@synchronized JSONObject().put("error", "empty_message")
             if (drawingGame) {
-                val guesses = current.optJSONObject("guesses") ?: JSONObject().also { current.put("guesses", it) }
-                guesses.put(username, clean)
+                val result = gameAction(matchId, username, JSONObject().put("type", "submit_guess").put("text", clean))
+                if (result.has("error")) return@synchronized result
+                val refreshed = match.optJSONObject("gameState") ?: current
                 val correct = normalizePersianAnswer(clean) == normalizePersianAnswer(current.optString("word"))
-                val correctPlayers = current.optJSONArray("correctGuessers") ?: JSONArray().also { current.put("correctGuessers", it) }
-                if (correct && (0 until correctPlayers.length()).none { correctPlayers.optString(it) == username }) correctPlayers.put(username)
-                messages.put(JSONObject().put("username", username).put("text", clean).put("correct", correct).put("sentAt", System.currentTimeMillis()))
+                val refreshedMessages = refreshed.optJSONArray("gameChat") ?: JSONArray().also { refreshed.put("gameChat", it) }
+                refreshedMessages.put(JSONObject().put("username", username).put("text", clean).put("correct", correct).put("sentAt", System.currentTimeMillis()))
+                while (refreshedMessages.length() > 120) refreshedMessages.remove(0)
+                match.put("gameState", refreshed)
             } else messages.put(JSONObject().put("username", username).put("text", clean).put("sentAt", System.currentTimeMillis()))
             while (messages.length() > 120) messages.remove(0)
             match.put("gameState", current); save()
