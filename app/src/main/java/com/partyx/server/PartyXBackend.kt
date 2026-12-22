@@ -28,6 +28,7 @@ class PartyXBackend(private val root: File) {
         state = if (stateFile.isFile) try { JSONObject(stateFile.readText()) } catch (_: Exception) { JSONObject() } else JSONObject()
         if (!state.has("players")) state.put("players", JSONObject())
         if (!state.has("shopPricing")) state.put("shopPricing", JSONObject())
+        if (!state.has("dailyShopOffers")) state.put("dailyShopOffers", JSONObject())
         if (!state.has("rooms")) state.put("rooms", JSONObject())
         if (!state.has("publicQueues")) state.put("publicQueues", JSONObject())
         if (!state.has("publicMatches")) state.put("publicMatches", JSONObject())
@@ -978,6 +979,89 @@ class PartyXBackend(private val root: File) {
         add("profile_aura", "هاله پروفایل", "profile_cosmetic", gemPrice=6, preview="🌟", category="ویژه")
         return JSONObject().put("items", items)
     }
+
+
+    private fun utcDayKey(now: Long = System.currentTimeMillis()): String =
+        java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
+    fun dailyShopOffers(usernameInput: String): JSONObject = synchronized(lock) {
+        val username=cleanName(usernameInput); val now=System.currentTimeMillis(); val result=JSONArray()
+        val offers=state.getJSONObject("dailyShopOffers"); val keys=offers.keys(); val catalog=shop().getJSONArray("items")
+        while(keys.hasNext()) { val id=keys.next(); val offer=offers.optJSONObject(id)?:continue
+            if(!offer.optBoolean("active",true)||offer.optLong("expiresAt")<=now) continue
+            val item=(0 until catalog.length()).mapNotNull{catalog.optJSONObject(it)}.firstOrNull{it.optString("id")==id}?:continue
+            result.put(JSONObject(item.toString()).put("freeDaily",true).put("dailyStock",offer.optInt("remaining"))
+                .put("dailyUnlimited",offer.optInt("stock")==0).put("dailyExpiresAt",offer.optLong("expiresAt"))
+                .put("dailyClaimed",offer.optJSONObject("claimedBy")?.optString(username) == utcDayKey(now)))
+        }
+        JSONObject().put("offers",result).put("serverTime",now)
+    }
+    fun adminDailyShopOffers(key:String):JSONObject = synchronized(lock) {
+        if(!isAdmin(key)) return@synchronized JSONObject().put("error","unauthorized")
+        val result=JSONArray(); val offers=state.getJSONObject("dailyShopOffers"); val keys=offers.keys()
+        while(keys.hasNext()){val id=keys.next();offers.optJSONObject(id)?.let{result.put(JSONObject(it.toString()).put("id",id))}}
+        JSONObject().put("offers",result)
+    }
+    fun adminSetDailyFreeItem(key:String,itemIdInput:String,stockInput:Int,durationHoursInput:Int):JSONObject = synchronized(lock) {
+        if(!isAdmin(key)) return@synchronized JSONObject().put("error","unauthorized")
+        val id=itemIdInput.trim().take(64); val catalog=shop().getJSONArray("items")
+        val item=(0 until catalog.length()).mapNotNull{catalog.optJSONObject(it)}.firstOrNull{it.optString("id")==id}
+            ?:return@synchronized JSONObject().put("error","shop_item_not_found")
+        val stock=stockInput.coerceIn(0,100000); val hours=durationHoursInput.coerceIn(1,720)
+        val all=state.getJSONObject("dailyShopOffers"); val old=all.optJSONObject(id)
+        val offer=JSONObject().put("active",true).put("stock",stock)
+            .put("remaining",if(old!=null&&old.optLong("expiresAt")>System.currentTimeMillis()) old.optInt("remaining",stock).coerceAtMost(if(stock==0) Int.MAX_VALUE else stock) else stock)
+            .put("expiresAt",System.currentTimeMillis()+hours*3600000L)
+            .put("claimedBy",old?.optJSONObject("claimedBy")?:JSONObject()).put("updatedAt",System.currentTimeMillis())
+        all.put(id,offer);save()
+        JSONObject().put("success",true).put("id",id).put("name",item.optString("name")).put("stock",stock).put("remaining",offer.optInt("remaining"))
+    }
+    fun adminRemoveDailyFreeItem(key:String,itemIdInput:String):JSONObject = synchronized(lock) {
+        if(!isAdmin(key)) return@synchronized JSONObject().put("error","unauthorized")
+        val id=itemIdInput.trim().take(64); val offers=state.getJSONObject("dailyShopOffers")
+        if(!offers.has(id)) return@synchronized JSONObject().put("error","daily_offer_not_found")
+        offers.remove(id);save();JSONObject().put("success",true).put("id",id)
+    }
+    fun claimDailyFreeItem(usernameInput:String,itemIdInput:String):JSONObject = synchronized(lock) {
+        if(!featureEnabled("shopEnabled")||featureEnabled("maintenanceMode")) return@synchronized JSONObject().put("error","feature_disabled")
+        val username=cleanName(usernameInput);val id=itemIdInput.trim().take(64)
+        val offer=state.getJSONObject("dailyShopOffers").optJSONObject(id)?:return@synchronized JSONObject().put("error","daily_offer_not_found")
+        val now=System.currentTimeMillis()
+        if(!offer.optBoolean("active",true)||offer.optLong("expiresAt")<=now)return@synchronized JSONObject().put("error","daily_offer_expired")
+        val claims=offer.optJSONObject("claimedBy")?:JSONObject().also{offer.put("claimedBy",it)}
+        if(claims.optString(username)==utcDayKey(now))return@synchronized JSONObject().put("error","daily_already_claimed")
+        val stock=offer.optInt("stock");val remaining=offer.optInt("remaining",stock)
+        if(stock>0&&remaining<=0)return@synchronized JSONObject().put("error","daily_out_of_stock")
+        val catalog=shop().getJSONArray("items")
+        val item=(0 until catalog.length()).mapNotNull{catalog.optJSONObject(it)}.firstOrNull{it.optString("id")==id}
+            ?:return@synchronized JSONObject().put("error","shop_item_not_found")
+        val p=player(username);val inventory=p.optJSONArray("inventory")?:JSONArray().also{p.put("inventory",it)}
+        if((0 until inventory.length()).any{inventory.optString(it)==id})return@synchronized JSONObject().put("error","already_owned")
+        inventory.put(id);claims.put(username,utcDayKey(now));if(stock>0)offer.put("remaining",remaining-1)
+        recordWalletEvent(username,"item",1,"daily_shop","دریافت رایگان "+item.optString("name"))
+        save();JSONObject().put("success",true).put("item",JSONObject(item.toString())).put("profile",JSONObject(p.toString())).put("remaining",offer.optInt("remaining"))
+    }
+    private fun missionDefinitions()=listOf(
+        JSONObject().put("id","play_one").put("title","اولین مسابقه").put("description","یک مسابقه عمومی انجام بده").put("target",1).put("reward",30).put("metric","played"),
+        JSONObject().put("id","play_three").put("title","بازیکن پرتلاش").put("description","سه مسابقه عمومی انجام بده").put("target",3).put("reward",80).put("metric","played"),
+        JSONObject().put("id","win_one").put("title","طعم پیروزی").put("description","یک مسابقه عمومی را ببر").put("target",1).put("reward",50).put("metric","wins"))
+    private fun resetMissionDay(p:JSONObject){val day=utcDayKey();if(p.optString("missionDay")!=day)p.put("missionDay",day).put("missionProgress",JSONObject().put("played",0).put("wins",0)).put("missionClaims",JSONObject())}
+    fun missionStatus(usernameInput:String):JSONObject=synchronized(lock){
+        val p=player(usernameInput);resetMissionDay(p);val progress=p.optJSONObject("missionProgress")?:JSONObject();val claims=p.optJSONObject("missionClaims")?:JSONObject();val result=JSONArray()
+        missionDefinitions().forEach{d->val metric=d.optString("metric");val target=d.optInt("target");val value=progress.optInt(metric)
+            result.put(JSONObject(d.toString()).put("progress",value.coerceAtMost(target)).put("completed",value>=target).put("claimed",claims.optBoolean(d.optString("id"))))}
+        save();JSONObject().put("missions",result).put("day",p.optString("missionDay"))
+    }
+    fun claimMissionReward(usernameInput:String,missionIdInput:String):JSONObject=synchronized(lock){
+        val username=cleanName(usernameInput);val p=player(username);resetMissionDay(p)
+        val d=missionDefinitions().firstOrNull{it.optString("id")==missionIdInput}?:return@synchronized JSONObject().put("error","mission_not_found")
+        val progress=p.optJSONObject("missionProgress")?:JSONObject();val claims=p.optJSONObject("missionClaims")?:JSONObject().also{p.put("missionClaims",it)};val id=d.optString("id")
+        if(claims.optBoolean(id))return@synchronized JSONObject().put("error","mission_already_claimed")
+        if(progress.optInt(d.optString("metric"))<d.optInt("target"))return@synchronized JSONObject().put("error","mission_not_completed")
+        val reward=d.optInt("reward");p.put("coins",(p.optLong("coins")+reward).coerceAtMost(2000000000L).toInt());claims.put(id,true)
+        recordWalletEvent(username,"coins",reward,"daily_mission","جایزه مأموریت "+d.optString("title"));save()
+        JSONObject().put("success",true).put("reward",reward).put("profile",JSONObject(p.toString()))
+    }
+    private fun updateDailyMissionProgress(username:String,won:Boolean){val p=player(username);resetMissionDay(p);val progress=p.optJSONObject("missionProgress")?:JSONObject().also{p.put("missionProgress",it)};progress.put("played",progress.optInt("played")+1);if(won)progress.put("wins",progress.optInt("wins")+1)}
 
     fun adminUpdateShopPrice(key: String, itemIdInput: String, originalPriceInput: Int, salePriceInput: Int, saleEnabled: Boolean): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
@@ -2775,6 +2859,7 @@ class PartyXBackend(private val root: File) {
     fun matchResult(name: String, won: Boolean, isPrivate: Boolean): JSONObject = synchronized(lock) {
         val p=player(name)
         if(!isPrivate) {
+            updateDailyMissionProgress(name, won)
             val config=state.getJSONObject("gameConfig")
             if(won) {
                 p.put("wins",p.optInt("wins")+1)
