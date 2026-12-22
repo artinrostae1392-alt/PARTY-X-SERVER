@@ -1524,10 +1524,10 @@ class PartyXBackend(private val root: File) {
             val clean = textInput.trim().take(240)
             if (clean.isBlank()) return@synchronized JSONObject().put("error", "empty_message")
             if (drawingGame) {
+                val correct = normalizePersianAnswer(clean) == normalizePersianAnswer(current.optString("word"))
                 val result = gameAction(matchId, username, JSONObject().put("type", "submit_guess").put("text", clean))
                 if (result.has("error")) return@synchronized result
                 val refreshed = match.optJSONObject("gameState") ?: current
-                val correct = normalizePersianAnswer(clean) == normalizePersianAnswer(current.optString("word"))
                 val refreshedMessages = refreshed.optJSONArray("gameChat") ?: JSONArray().also { refreshed.put("gameChat", it) }
                 refreshedMessages.put(JSONObject().put("username", username).put("text", clean).put("correct", correct).put("sentAt", System.currentTimeMillis()))
                 while (refreshedMessages.length() > 120) refreshedMessages.remove(0)
