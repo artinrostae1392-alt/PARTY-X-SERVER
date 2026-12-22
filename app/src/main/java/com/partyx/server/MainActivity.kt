@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
     var giftMode by remember { mutableStateOf("coins") }
     var allPlayers by remember { mutableStateOf(listOf<JSONObject>()) }
     var playerSearch by remember { mutableStateOf("") }
+    var deletePlayerTarget by remember { mutableStateOf("") }
     var recoveryCodeResult by remember { mutableStateOf("") }
     var recoveryCodeTarget by remember { mutableStateOf("") }
     var moderationTarget by remember { mutableStateOf("") }
@@ -1149,7 +1150,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Text(if(player.optBoolean("banned")) "مسدود" else if(player.optBoolean("online")) "آنلاین" else "آفلاین",color=if(player.optBoolean("banned")) Color(0xFFFF766A) else if(player.optBoolean("online")) Color(0xFF69DDA4) else MutedColor,fontSize=10.sp)
                                     }
-                                    Text("لول ${player.optInt("level",1)}  •  ${player.optInt("coins")} سکه  •  ${player.optInt("trophies")} جام",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=8.dp))
+                                    Text("لول ${player.optInt("level",1)}  •  ${player.optInt("coins")} سکه  •  ${player.optInt("gems")} جم  •  ${player.optInt("trophies")} جام",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=8.dp))
                                     Text("برد: ${player.optInt("wins")}  •  باخت: ${player.optInt("losses")}  •  ${if(player.optBoolean("twoFactorEnabled")) "تأیید دومرحله‌ای فعال" else "تأیید دومرحله‌ای غیرفعال"}",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=3.dp))
                                     if(player.optBoolean("banned")) Text("دلیل بن: ${player.optString("banReason","ثبت نشده")}",color=Color(0xFFFF9A83),fontSize=10.sp)
                                     Text("اخطارهای ثبت‌شده: ${player.optInt("warningCount")}",color=MutedColor,fontSize=10.sp)
