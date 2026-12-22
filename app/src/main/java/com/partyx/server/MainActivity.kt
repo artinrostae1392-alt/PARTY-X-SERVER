@@ -133,6 +133,9 @@ class MainActivity : ComponentActivity() {
     var giftCoins by remember { mutableStateOf("100") }
     var giftItem by remember { mutableStateOf("frame_gold") }
     var shopAdminRows by remember { mutableStateOf(listOf<JSONObject>()) }
+    var dailyFreeStock by remember { mutableStateOf("0") }
+    var dailyFreeHours by remember { mutableStateOf("24") }
+    var dailyOfferRows by remember { mutableStateOf(listOf<JSONObject>()) }
     var shopAdminItemId by remember { mutableStateOf("") }
     var shopAdminOriginal by remember { mutableStateOf("") }
     var shopAdminSale by remember { mutableStateOf("") }
@@ -249,6 +252,7 @@ class MainActivity : ComponentActivity() {
         if(page=="آدرس‌های رسمی" && running) {
             officialEndpointRows=httpServer?.officialEndpoints()?.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
         }
+        if(page=="مدیریت فروشگاه" && running) dailyOfferRows=httpServer?.adminDailyOffers(httpServer!!.adminKey())?.optJSONArray("offers")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
         if(page=="کدهای جایزه" && running) {
             rewardRows=httpServer?.listRewards()?.optJSONArray("codes")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
         }
@@ -655,6 +659,36 @@ class MainActivity : ComponentActivity() {
                                 }
                             },modifier=Modifier.fillMaxWidth().padding(top=7.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) { Text("حذف تخفیف و بازگرداندن قیمت اصلی") }
                         }
+
+                        Divider(color=Gold.copy(alpha=.25f),modifier=Modifier.padding(vertical=16.dp))
+                        Text("آیتم رایگان روزانه",color=Gold,fontSize=18.sp,fontWeight=FontWeight.Black)
+                        Text("از فهرست بالا یک آیتم انتخاب کن. موجودی صفر یعنی نامحدود؛ هر بازیکن هر آیتم را روزی یک‌بار می‌تواند بگیرد.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=5.dp,bottom=8.dp))
+                        OutlinedTextField(value=dailyFreeStock,onValueChange={dailyFreeStock=it.filter(Char::isDigit).take(7)},label={Text("موجودی کل (۰ = نامحدود)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(value=dailyFreeHours,onValueChange={dailyFreeHours=it.filter(Char::isDigit).take(3)},label={Text("مدت فعال‌بودن به ساعت")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=7.dp))
+                        Button(onClick={
+                            val server=httpServer;val stock=dailyFreeStock.toIntOrNull();val hours=dailyFreeHours.toIntOrNull()
+                            if(!running||server==null)adminMessage="ابتدا سرور را روشن کن."
+                            else if(shopAdminItemId.isBlank()||stock==null||hours==null||hours !in 1..720||stock !in 0..100000)adminMessage="آیتم، موجودی یا مدت معتبر نیست."
+                            else{val result=server.setDailyFreeItem(server.adminKey(),shopAdminItemId,stock,hours)
+                                adminMessage=if(result.optBoolean("success"))"آیتم رایگان روزانه فعال شد." else "ثبت آیتم روزانه ناموفق بود: "+result.optString("error")
+                                dailyOfferRows=server.adminDailyOffers(server.adminKey()).optJSONArray("offers")?.let{a->(0 until a.length()).map{a.getJSONObject(it)}}?:dailyOfferRows}
+                        },modifier=Modifier.fillMaxWidth().padding(top=9.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("افزودن به آیتم‌های روزانه")}
+                        Text("آیتم‌های روزانه فعال",color=Cream,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(top=15.dp,bottom=5.dp))
+                        if(dailyOfferRows.isEmpty())Text("هنوز آیتم رایگان روزانه‌ای تنظیم نشده است.",color=MutedColor,fontSize=11.sp)
+                        dailyOfferRows.forEach{offer->
+                            Surface(color=Panel,shape=RoundedCornerShape(13.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.2f)),modifier=Modifier.fillMaxWidth().padding(vertical=3.dp)){
+                                Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f)){
+                                        Text(offer.optString("id"),color=Cream,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                                        Text("موجودی باقی‌مانده: "+offer.optInt("remaining")+" • پایان: "+java.text.SimpleDateFormat("MM/dd HH:mm",java.util.Locale.getDefault()).format(java.util.Date(offer.optLong("expiresAt"))),color=MutedColor,fontSize=9.sp)
+                                    }
+                                    IconButton(onClick={val result=httpServer?.removeDailyFreeItem(httpServer!!.adminKey(),offer.optString("id"))
+                                        if(result?.optBoolean("success")==true){dailyOfferRows=dailyOfferRows.filterNot{it.optString("id")==offer.optString("id")};adminMessage="آیتم رایگان از ویترین روزانه حذف شد."}
+                                    }){Icon(Icons.Default.Delete,null,tint=Color(0xFFFF8A80))}
+                                }
+                            }
+                        }
+
                         if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=10.dp))
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
