@@ -1202,6 +1202,20 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        if(deletePlayerTarget.isNotBlank()) AlertDialog(
+                            onDismissRequest={deletePlayerTarget=""},
+                            title={Text("حذف دائمی حساب")},
+                            text={Text("حساب @" + deletePlayerTarget + " و اطلاعات اصلی آن حذف و نشست‌های ورودش باطل می‌شود. این کار قابل بازگشت نیست. مطمئنی؟")},
+                            confirmButton={TextButton(onClick={
+                                val target=deletePlayerTarget
+                                val server=httpServer
+                                val result=if(server!=null && running) server.deletePlayer(server.adminKey(),target) else JSONObject().put("error","server_offline")
+                                adminMessage=if(result.optBoolean("success")) "حساب @" + target + " برای همیشه حذف شد." else "حذف حساب انجام نشد؛ سرور را روشن و دوباره تلاش کن."
+                                deletePlayerTarget=""
+                                allPlayers=httpServer?.adminPlayers()?.optJSONArray("players")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
+                            }) { Text("حذف دائمی",color=Color(0xFFFF766A)) }},
+                            dismissButton={TextButton(onClick={deletePlayerTarget=""}) { Text("انصراف") }}
+                        )
                         if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=8.dp))
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
