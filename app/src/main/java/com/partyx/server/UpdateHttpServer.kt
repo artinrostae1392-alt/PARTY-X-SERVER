@@ -17,6 +17,9 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun grantItem(username:String,itemId:String):JSONObject=backend.adminGrantItem(username,itemId)
     fun shopCatalog():JSONObject=backend.shop()
     fun updateShopPrice(key:String,itemId:String,originalPrice:Int,salePrice:Int,saleEnabled:Boolean):JSONObject=backend.adminUpdateShopPrice(key,itemId,originalPrice,salePrice,saleEnabled)
+    fun setDailyFreeItem(key:String,itemId:String,stock:Int,hours:Int)=backend.adminSetDailyFreeItem(key,itemId,stock,hours)
+    fun removeDailyFreeItem(key:String,itemId:String)=backend.adminRemoveDailyFreeItem(key,itemId)
+    fun adminDailyOffers(key:String)=backend.adminDailyShopOffers(key)
     fun dashboardStats():JSONObject=backend.dashboardStats()
     fun adminPlayers():JSONObject=backend.adminPlayers()
     fun regeneratePlayerRecoveryCode(key:String,username:String):JSONObject=backend.adminRegenerateRecoveryCode(key,username)
@@ -84,6 +87,9 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/leaderboard" -> json(backend.leaderboard())
                         "/api/admin/config" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.updateGameConfig(b))
                         "/api/admin/shop/price" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else { val r=backend.adminUpdateShopPrice(session.headers["x-partyx-admin"]?: "",b.optString("itemId"),b.optInt("originalPrice"),b.optInt("salePrice"),b.optBoolean("saleEnabled")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/admin/shop/daily" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else { val r=backend.adminSetDailyFreeItem(session.headers["x-partyx-admin"]?: "",b.optString("itemId"),b.optInt("stock"),b.optInt("durationHours",24)); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/admin/shop/daily/remove" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.adminRemoveDailyFreeItem(session.headers["x-partyx-admin"]?: "",b.optString("itemId")))
+                        "/api/admin/shop/daily/list" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.adminDailyShopOffers(session.headers["x-partyx-admin"]?: ""))
                         "/api/admin/drawing-report/resolve" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else { val r=backend.adminResolveDrawingReport(session.headers["x-partyx-admin"]?: "",b.optString("id"),b.optString("action"),b.optInt("coins",0),b.optInt("banHours",24)); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/admin/name-family" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.nameFamilyAdminConfig(session.headers["x-partyx-admin"]?: ""))
                         "/api/admin/name-family/category" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.updateNameFamilyCategory(session.headers["x-partyx-admin"]?: "",b.optString("id"),b.optString("title"),b.optBoolean("enabled")))
@@ -98,6 +104,10 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/admin/dashboard" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.dashboardStats())
                         "/api/admin/clans" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.allClans())
                         "/api/shop" -> json(backend.shop())
+                        "/api/shop/daily" -> json(backend.dailyShopOffers(username))
+                        "/api/shop/daily/claim" -> { val r=backend.claimDailyFreeItem(username,b.optString("itemId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/missions" -> json(backend.missionStatus(username))
+                        "/api/missions/claim" -> { val r=backend.claimMissionReward(username,b.optString("missionId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/shop/buy" -> { val r=backend.purchaseShopItem(username,b.optString("itemId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/economy/exchange" -> { val r=backend.exchangeGems(username,b.optInt("gems")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/profile/equip" -> { val r=backend.equipShopItem(username,b.optString("itemId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
