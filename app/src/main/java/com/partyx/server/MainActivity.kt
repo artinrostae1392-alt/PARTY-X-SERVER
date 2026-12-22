@@ -624,7 +624,7 @@ class MainActivity : ComponentActivity() {
                                 Surface(color=Color(0xFF3B2D18),shape=RoundedCornerShape(13.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.5f)),modifier=Modifier.fillMaxWidth().padding(top=8.dp)) {
                                     Column(Modifier.padding(12.dp)) {
                                         Text("پیش‌نمایش پیام تخفیف",color=Gold,fontWeight=FontWeight.Bold,fontSize=12.sp)
-                                        Text("تخفیف ویژه! قیمت \${selectedShopItem.optString("name")} از $original $currency به $sale $currency کاهش یافت!",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
+                                        Text("تخفیف ویژه! قیمت ${selectedShopItem.optString("name")} از $original $currency به $sale $currency کاهش یافت!",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
                                     }
                                 }
                             }
