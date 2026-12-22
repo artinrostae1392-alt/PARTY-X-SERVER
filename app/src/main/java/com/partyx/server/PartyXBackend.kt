@@ -924,16 +924,18 @@ class PartyXBackend(private val root: File) {
         val items = JSONArray()
         fun add(id: String, name: String, type: String, price: Int = 0, gemPrice: Int = 0, preview: String = "✨", category: String = "ویژه") {
             val pricing = state.optJSONObject("shopPricing")?.optJSONObject(id) ?: JSONObject()
-            val basePrice = pricing.optInt("originalPrice", price).coerceAtLeast(0)
-            val baseGemPrice = pricing.optInt("originalGemPrice", gemPrice).coerceAtLeast(0)
+            val legacyGemPrice = pricing.optInt("originalGemPrice", gemPrice).coerceAtLeast(0)
+            val storedCoinPrice = pricing.optInt("originalPrice", price).coerceAtLeast(0)
+            val basePrice = if (storedCoinPrice > 0) storedCoinPrice else if (legacyGemPrice > 0) legacyGemPrice * 250 else price.coerceAtLeast(0)
+            val baseGemPrice = 0
             val saleEnabled = pricing.optBoolean("saleEnabled", false)
             val salePrice = pricing.optInt("salePrice", 0).coerceAtLeast(0)
-            val saleGemPrice = pricing.optInt("saleGemPrice", 0).coerceAtLeast(0)
-            val finalCoins = if (saleEnabled && basePrice > 0) salePrice.coerceIn(0, basePrice) else basePrice
-            val finalGems = if (saleEnabled && baseGemPrice > 0) saleGemPrice.coerceIn(0, baseGemPrice) else baseGemPrice
-            val currency = if (baseGemPrice > 0) "جم" else "سکه"
-            val oldValue = if (baseGemPrice > 0) baseGemPrice else basePrice
-            val newValue = if (baseGemPrice > 0) finalGems else finalCoins
+            val saleGemPrice = 0
+            val finalCoins = if (saleEnabled && basePrice > 0 && salePrice > 0) salePrice.coerceIn(0, basePrice) else basePrice
+            val finalGems = 0
+            val currency = "سکه"
+            val oldValue = basePrice
+            val newValue = finalCoins
             val promo = if (saleEnabled && newValue < oldValue) "تخفیف ویژه! قیمت $name از $oldValue $currency به $newValue $currency کاهش یافت!" else ""
             items.put(JSONObject().put("id", id).put("name", name).put("type", type)
                 .put("price", finalCoins).put("gemPrice", finalGems)
@@ -942,21 +944,15 @@ class PartyXBackend(private val root: File) {
                 .put("saleEnabled", saleEnabled && newValue < oldValue).put("promoText", promo)
                 .put("preview", preview).put("category", category))
         }
-        add("frame_gold", "قاب طلایی افسانه‌ای", "profile_frame", gemPrice=3, preview="👑", category="قاب")
-        add("frame_neon", "قاب نئون سایبری", "profile_frame", gemPrice=4, preview="💠", category="قاب")
-        add("frame_royal", "قاب سلطنتی", "profile_frame", gemPrice=7, preview="🏆", category="قاب")
-        add("frame_spectrum", "قاب طیف رنگی", "profile_frame", gemPrice=5, preview="🌈", category="قاب")
-        add("badge_champion", "نشان قهرمان", "profile_badge", gemPrice=5, preview="🏅", category="نشان")
+        add("frame_gold", "قاب طلایی افسانه‌ای", "profile_frame", price=750, preview="👑", category="قاب")
+        add("frame_neon", "قاب نئون سایبری", "profile_frame", price=1000, preview="💠", category="قاب")
+        add("frame_royal", "قاب سلطنتی", "profile_frame", price=1750, preview="🏆", category="قاب")
+        add("frame_spectrum", "قاب طیف رنگی", "profile_frame", price=1250, preview="🌈", category="قاب")
+        add("badge_champion", "نشان قهرمان", "profile_badge", price=1250, preview="🏅", category="نشان")
         add("badge_veteran", "نشان بازیکن باسابقه", "profile_badge", price=650, preview="🎖️", category="نشان")
-        add("profile_background_midnight", "پس‌زمینه نیمه‌شب", "profile_background", gemPrice=3, preview="🌌", category="پروفایل")
-        add("profile_background_aurora", "پس‌زمینه شفق قطبی", "profile_background", gemPrice=5, preview="🌠", category="پروفایل")
-        add("profile_background_galaxy", "پس‌زمینه کهکشانی", "profile_background", gemPrice=7, preview="🪐", category="پروفایل")
-        add("game_theme_ice", "پوسته یخی", "game_theme", price=500, preview="🧊", category="پوسته بازی")
-        add("game_theme_violet", "پوسته بنفش نئونی", "game_theme", price=650, preview="💜", category="پوسته بازی")
-        add("game_theme_sunset", "پوسته غروب", "game_theme", price=700, preview="🌅", category="پوسته بازی")
-        add("game_theme_forest", "پوسته جنگل", "game_theme", price=600, preview="🌿", category="پوسته بازی")
-        add("game_theme_rose", "پوسته رز", "game_theme", gemPrice=2, preview="🌹", category="پوسته بازی")
-        add("game_theme_ocean", "پوسته اقیانوس", "game_theme", gemPrice=3, preview="🌊", category="پوسته بازی")
+        add("profile_background_midnight", "پس‌زمینه نیمه‌شب", "profile_background", price=750, preview="🌌", category="پروفایل")
+        add("profile_background_aurora", "پس‌زمینه شفق قطبی", "profile_background", price=1250, preview="🌠", category="پروفایل")
+        add("profile_background_galaxy", "پس‌زمینه کهکشانی", "profile_background", price=1750, preview="🪐", category="پروفایل")
         add("sticker_crown", "پک تاج و افتخار", "animated_sticker", price=180, preview="👑", category="ایموجی")
         add("sticker_dragon", "پک اژدهای آتشین", "animated_sticker", price=260, preview="🐉", category="ایموجی")
         add("sticker_rocket", "پک موشک فضایی", "animated_sticker", price=140, preview="🚀", category="ایموجی")
@@ -964,19 +960,19 @@ class PartyXBackend(private val root: File) {
         add("sticker_trophy", "پک جام افسانه‌ای", "animated_sticker", price=300, preview="🏆", category="ایموجی")
         add("sticker_unicorn", "پک تک‌شاخ رنگین", "animated_sticker", price=220, preview="🦄", category="ایموجی")
         add("sticker_robot", "پک ربات نئون", "animated_sticker", price=190, preview="🤖", category="ایموجی")
-        add("sticker_diamond", "پک الماس درخشان", "animated_sticker", gemPrice=2, preview="💎", category="ایموجی")
+        add("sticker_diamond", "پک الماس درخشان", "animated_sticker", price=500, preview="💎", category="ایموجی")
         add("drawing_canvas_sky", "بوم آسمان", "drawing_canvas", price=180, preview="☁️", category="بوم نقاشی")
         add("drawing_canvas_rose", "بوم صورتی", "drawing_canvas", price=220, preview="🌸", category="بوم نقاشی")
         add("drawing_canvas_night", "بوم شب", "drawing_canvas", price=280, preview="🌙", category="بوم نقاشی")
         add("drawing_canvas_mint", "بوم نعنایی", "drawing_canvas", price=240, preview="🍃", category="بوم نقاشی")
-        add("drawing_canvas_sunset", "بوم غروب", "drawing_canvas", gemPrice=2, preview="🌅", category="بوم نقاشی")
-        add("drawing_canvas_rainbow", "بوم رنگین‌کمانی", "drawing_canvas", gemPrice=3, preview="🌈", category="بوم نقاشی")
+        add("drawing_canvas_sunset", "بوم غروب", "drawing_canvas", price=500, preview="🌅", category="بوم نقاشی")
+        add("drawing_canvas_rainbow", "بوم رنگین‌کمانی", "drawing_canvas", price=750, preview="🌈", category="بوم نقاشی")
         add("drawing_brush_pink", "گچ صورتی", "drawing_brush", price=120, preview="🩷", category="قلم نقاشی")
         add("drawing_brush_cyan", "گچ نئونی", "drawing_brush", price=180, preview="💠", category="قلم نقاشی")
-        add("drawing_brush_gold", "گچ طلایی", "drawing_brush", price=2, gemPrice=1, preview="✨", category="قلم نقاشی")
+        add("drawing_brush_gold", "گچ طلایی", "drawing_brush", price=300, preview="✨", category="قلم نقاشی")
         add("drawing_brush_violet", "گچ بنفش", "drawing_brush", price=160, preview="💜", category="قلم نقاشی")
-        add("chat_bubble_gold", "حباب چت طلایی", "chat_cosmetic", gemPrice=3, preview="💬", category="چت")
-        add("profile_aura", "هاله پروفایل", "profile_cosmetic", gemPrice=6, preview="🌟", category="ویژه")
+        add("chat_bubble_gold", "حباب چت طلایی", "chat_cosmetic", price=750, preview="💬", category="چت")
+        add("profile_aura", "هاله پروفایل", "profile_cosmetic", price=1500, preview="🌟", category="ویژه")
         return JSONObject().put("items", items)
     }
 
@@ -1069,7 +1065,6 @@ class PartyXBackend(private val root: File) {
         val catalog = shop().getJSONArray("items")
         val item = (0 until catalog.length()).mapNotNull { catalog.optJSONObject(it) }.firstOrNull { it.optString("id") == itemId }
             ?: return@synchronized JSONObject().put("error", "shop_item_not_found")
-        val gemItem = item.optInt("originalGemPrice") > 0
         val original = originalPriceInput.coerceIn(0, 100000000)
         val sale = salePriceInput.coerceIn(0, 100000000)
         if (original <= 0 || (saleEnabled && (sale <= 0 || sale >= original)))
@@ -1115,16 +1110,9 @@ class PartyXBackend(private val root: File) {
         for (i in 0 until inventory.length()) if (inventory.optString(i) == itemId) {
             return@synchronized JSONObject().put("error", "already_owned")
         }
-        val gemPrice = item.optInt("gemPrice")
-        val coinPrice = item.optInt("price")
-        if (gemPrice > 0) return@synchronized JSONObject().put("error", "gem_purchase_disabled")
-        if (gemPrice > 0) {
-            if (p.optInt("gems") < gemPrice) return@synchronized JSONObject().put("error", "not_enough_gems")
-            p.put("gems", p.optInt("gems") - gemPrice)
-        } else {
-            if (p.optInt("coins") < coinPrice) return@synchronized JSONObject().put("error", "not_enough_coins")
-            p.put("coins", p.optInt("coins") - coinPrice)
-        }
+        val coinPrice = item.optInt("price").coerceAtLeast(0)
+        if (p.optInt("coins") < coinPrice) return@synchronized JSONObject().put("error", "not_enough_coins")
+        p.put("coins", p.optInt("coins") - coinPrice)
         inventory.put(itemId)
         recordWalletEvent(username, "coins", -coinPrice, "shop_purchase", "خرید " + item.optString("name") + " از فروشگاه")
         save()
@@ -1141,7 +1129,6 @@ class PartyXBackend(private val root: File) {
         when {
             itemId.startsWith("frame_") -> p.put("equippedFrame", itemId)
             itemId.startsWith("badge_") -> p.put("equippedBadge", itemId)
-            itemId.startsWith("game_theme_") -> p.put("equippedGameTheme", itemId)
             itemId.startsWith("drawing_canvas_") -> p.put("equippedDrawingCanvas", itemId)
             itemId.startsWith("profile_background_") -> p.put("equippedProfileBackground", itemId)
             else -> return@synchronized JSONObject().put("error", "item_not_equippable")
