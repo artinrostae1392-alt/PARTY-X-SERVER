@@ -304,8 +304,24 @@ class PartyXBackend(private val root: File) {
         val players = state.getJSONObject("players")
         if (!players.has(key)) players.put(key, JSONObject().put("username", key).put("coins", 0).put("gems", 0).put("trophies", 0).put("wins", 0).put("losses", 0).put("xp", 0).put("level", 1))
         val current = players.getJSONObject(key)
-        if (!current.has("gems")) current.put("gems", 0)
+        if (!current.has("walletHistory")) current.put("walletHistory", JSONArray())
         return current
+    }
+    private fun recordWalletEvent(username: String, asset: String, delta: Int, source: String, description: String) {
+        if (delta == 0) return
+        val p = player(username)
+        val history = p.optJSONArray("walletHistory") ?: JSONArray().also { p.put("walletHistory", it) }
+        val label = when (asset) { "coins" -> "سکه"; "gems" -> "جم"; else -> "آیتم" }
+        val signed = if (delta > 0) "+$delta" else delta.toString()
+        val message = "$description: $signed $label"
+        history.put(JSONObject().put("asset", asset).put("delta", delta).put("source", source).put("text", message).put("createdAt", System.currentTimeMillis()))
+        while (history.length() > 100) history.remove(0)
+        val account = state.getJSONObject("accounts").optJSONObject(accountKey(username))
+        if (account != null) {
+            val notices = account.optJSONArray("notifications") ?: JSONArray().also { account.put("notifications", it) }
+            notices.put(JSONObject().put("text", message).put("createdAt", System.currentTimeMillis()).put("type", "wallet"))
+            while (notices.length() > 30) notices.remove(0)
+        }
     }
     private fun passwordHash(password: String, salt: ByteArray): String {
         val spec = PBEKeySpec(password.toCharArray(), salt, 120000, 256)
@@ -1026,6 +1042,7 @@ class PartyXBackend(private val root: File) {
             p.put("coins", p.optInt("coins") - coinPrice)
         }
         inventory.put(itemId)
+        recordWalletEvent(username, "coins", -coinPrice, "shop_purchase", "خرید " + item.optString("name") + " از فروشگاه")
         save()
         JSONObject().put("success", true).put("profile", JSONObject(p.toString())).put("item", JSONObject(item.toString()))
     }
@@ -1064,6 +1081,7 @@ class PartyXBackend(private val root: File) {
         if (amountInput !in 1..1000000) return@synchronized JSONObject().put("error", "invalid_amount")
         val p = player(username)
         p.put("coins", (p.optLong("coins") + amountInput.toLong()).coerceAtMost(2000000000L).toInt())
+        recordWalletEvent(username, "coins", amountInput, "admin_gift", "مدیریت سرور به شما سکه داد")
         save()
         JSONObject().put("success", true).put("username", username).put("coins", p.optInt("coins"))
     }
@@ -1074,6 +1092,7 @@ class PartyXBackend(private val root: File) {
         if (amountInput !in 1..100000) return@synchronized JSONObject().put("error", "invalid_amount")
         val p = player(username)
         p.put("gems", (p.optLong("gems") + amountInput.toLong()).coerceAtMost(2000000000L).toInt())
+        recordWalletEvent(username, "gems", amountInput, "admin_gift", "مدیریت سرور به شما جم داد")
         save()
         JSONObject().put("success", true).put("username", username).put("gems", p.optInt("gems"))
     }
@@ -1088,6 +1107,7 @@ class PartyXBackend(private val root: File) {
         val inventory = p.optJSONArray("inventory") ?: JSONArray().also { p.put("inventory", it) }
         if ((0 until inventory.length()).any { inventory.optString(it) == itemId }) return@synchronized JSONObject().put("error", "already_owned")
         inventory.put(itemId)
+        recordWalletEvent(username, "item", 1, "admin_gift", "مدیریت سرور آیتم " + item.optString("name") + " را به شما هدیه داد")
         save()
         JSONObject().put("success", true).put("username", username).put("item", JSONObject(item.toString()))
     }
@@ -2769,6 +2789,10 @@ class PartyXBackend(private val root: File) {
                     .put("trophies",(p.optInt("trophies")-config.optInt("lossTrophies",1)).coerceAtLeast(0))
                     .put("xp",p.optInt("xp")+config.optInt("lossXp",5))
             }
+            val coinDelta = if (won) config.optInt("winCoins",10) else -config.optInt("lossCoins",0)
+            val gemDelta = if (won) config.optInt("winGems",0) else -config.optInt("lossGems",0)
+            if (coinDelta != 0) recordWalletEvent(name, "coins", coinDelta, "match_result", if (won) "پاداش پیروزی مسابقه" else "کسر سکه بابت نتیجه مسابقه")
+            if (gemDelta != 0) recordWalletEvent(name, "gems", gemDelta, "match_result", "تغییر جم بابت نتیجه مسابقه")
             p.put("level",1+p.optInt("xp")/100); save()
         }
         JSONObject(p.toString()).put("privateMatch",isPrivate)
@@ -2795,7 +2819,9 @@ class PartyXBackend(private val root: File) {
         if(!personExists && maxPeople>0 && used.length()>=maxPeople) return@synchronized JSONObject().put("error","invalid_code")
         counts.put(username,prior+1)
         if(!personExists) used.put(username)
-        val p=player(username); p.put("coins",p.optInt("coins")+reward.optInt("coins")); save()
+        val p=player(username); val rewardCoins=reward.optInt("coins"); p.put("coins",p.optInt("coins")+rewardCoins)
+        recordWalletEvent(username, "coins", rewardCoins, "reward_code", "پاداش کد جایزه")
+        save()
         JSONObject().put("success",true).put("coinsAwarded",reward.optInt("coins")).put("usesLeft",(perPerson-prior-1).coerceAtLeast(0)).put("profile",JSONObject(p.toString()))
     }
     fun createReward(coins: Int, requested: String = "", maxPeople: Int = 0, usesPerPerson: Int = 1): JSONObject = synchronized(lock) {
