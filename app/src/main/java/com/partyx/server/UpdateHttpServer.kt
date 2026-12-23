@@ -41,6 +41,8 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun resetAllData(key:String,deleteAccounts:Boolean):JSONObject=backend.adminResetAllData(key,deleteAccounts)
     fun allClans():JSONObject=backend.allClans()
     fun gameConfig():JSONObject=backend.gameConfig()
+    fun publicAnnouncements():JSONObject=backend.publicAnnouncements()
+    fun updateAnnouncements(key:String,data:JSONObject):JSONObject=backend.adminUpdateAnnouncements(key,data)
     fun officialEndpoints():JSONObject=backend.officialEndpoints()
     fun addOfficialEndpoint(key:String,value:String):JSONObject=backend.adminAddOfficialEndpoint(key,value)
     fun removeOfficialEndpoint(key:String,value:String):JSONObject=backend.adminRemoveOfficialEndpoint(key,value)
@@ -61,6 +63,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
             when(session.uri) {
                 "/health" -> newFixedLengthResponse(Response.Status.OK,"text/plain; charset=utf-8","PARTY X game API online")
                 "/api/config" -> json(backend.gameConfig())
+                "/api/announcements" -> json(backend.publicAnnouncements())
                 "/api/endpoints" -> json(backend.officialEndpoints())
                 "/update/latest.json" -> { val f=File(updateDirectory,"latest.json"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"application/json","{\"error\":\"no_release\"}") else newFixedLengthResponse(Response.Status.OK,"application/json; charset=utf-8",f.readText(Charsets.UTF_8)) }
                 "/update/latest.apk" -> { val f=File(updateDirectory,"latest.apk"); if(!f.isFile) newFixedLengthResponse(Response.Status.NOT_FOUND,"text/plain","No APK published") else newFixedLengthResponse(Response.Status.OK,"application/vnd.android.package-archive",f.inputStream(),f.length()) }
@@ -86,6 +89,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/presence/heartbeat" -> json(backend.heartbeat(username))
                         "/api/leaderboard" -> json(backend.leaderboard())
                         "/api/admin/config" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.updateGameConfig(b))
+                        "/api/admin/announcements" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.adminUpdateAnnouncements(session.headers["x-partyx-admin"]?: "",b))
                         "/api/admin/shop/price" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else { val r=backend.adminUpdateShopPrice(session.headers["x-partyx-admin"]?: "",b.optString("itemId"),b.optInt("originalPrice"),b.optInt("salePrice"),b.optBoolean("saleEnabled")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/admin/shop/daily" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else { val r=backend.adminSetDailyFreeItem(session.headers["x-partyx-admin"]?: "",b.optString("itemId"),b.optInt("stock"),b.optInt("durationHours",24)); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/admin/shop/daily/remove" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.adminRemoveDailyFreeItem(session.headers["x-partyx-admin"]?: "",b.optString("itemId")))
