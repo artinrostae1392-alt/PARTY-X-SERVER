@@ -2059,7 +2059,7 @@ class PartyXBackend(private val root: File) {
             val strokes = current.optJSONArray("strokes") ?: JSONArray().also { current.put("strokes", it) }
             strokes.put(JSONObject().put("color", action.optString("color", "#172554").take(9))
                 .put("width", action.optDouble("width", 5.0).coerceIn(1.0, 24.0)).put("points", JSONArray(points.toString())))
-            while (strokes.length() > 160) strokes.remove(0)
+            while (strokes.length() > 1200) strokes.remove(0)
         }
         if (game == "نقاشی و حدس" && action.optString("type") == "clear_drawing") {
             if (username != current.optString("drawer")) return@synchronized JSONObject().put("error", "only_drawer_can_draw")
