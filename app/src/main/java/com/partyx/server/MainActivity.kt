@@ -199,6 +199,7 @@ class MainActivity : ComponentActivity() {
     var nameFamilyWordField by remember { mutableStateOf("name") }
     var nameFamilyWord by remember { mutableStateOf("") }
     var nameFamilyBulkWords by remember { mutableStateOf("") }
+    var nameFamilyBuiltInSearch by remember { mutableStateOf("") }
     var nameFamilySuggestions by remember { mutableStateOf(listOf<String>()) }
     var nameFamilySuggestionLoading by remember { mutableStateOf(false) }
     var nameFamilySuggestionMessage by remember { mutableStateOf("") }
@@ -955,11 +956,27 @@ class MainActivity : ComponentActivity() {
                             })
                         }
                         if(builtInWords.length()>0) {
-                            Text("فهرست واژه‌های داخلی ("+builtInWords.length()+")",color=Gold,fontWeight=FontWeight.Bold,fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
                             val disabledBuiltInWords = selectedTopic.optJSONArray("disabledBuiltInWords") ?: JSONArray()
+                            val disabledCount = disabledBuiltInWords.length().coerceAtMost(builtInWords.length())
+                            val activeCount = (builtInWords.length()-disabledCount).coerceAtLeast(0)
+                            Row(Modifier.fillMaxWidth().padding(top=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("فهرست واژه‌های داخلی ("+builtInWords.length()+")",color=Gold,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                                    Text("$activeCount فعال  •  $disabledCount غیرفعال",color=MutedColor,fontSize=10.sp)
+                                }
+                                TextButton(onClick={
+                                    val res=httpServer?.resetNameFamilyBuiltInWords(httpServer!!.adminKey(),nameFamilyWordField)
+                                    if(res?.optBoolean("success")==true) nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories"))
+                                    adminMessage=if(res?.optBoolean("success")==true) "همه واژه‌های داخلی این موضوع به حالت پیش‌فرض برگشتند." else "بازنشانی واژه‌ها ناموفق بود."
+                                },enabled=disabledCount>0) { Text("بازنشانی",color=Gold) }
+                            }
+                            OutlinedTextField(value=nameFamilyBuiltInSearch,onValueChange={nameFamilyBuiltInSearch=it.take(40)},label={Text("جست‌وجو در واژه‌ها")},singleLine=true,modifier=Modifier.fillMaxWidth())
                             Column(Modifier.fillMaxWidth().heightIn(max=260.dp).verticalScroll(rememberScrollState()).background(Panel,RoundedCornerShape(10.dp)).padding(8.dp)) {
+                                var shownWords = 0
                                 for(wordIndex in 0 until builtInWords.length()) {
                                     val builtInWord = builtInWords.optString(wordIndex)
+                                    if(nameFamilyBuiltInSearch.isNotBlank() && !builtInWord.contains(nameFamilyBuiltInSearch.trim(),ignoreCase=true)) continue
+                                    shownWords++
                                     val wordEnabled = (0 until disabledBuiltInWords.length()).none { disabledBuiltInWords.optString(it).equals(builtInWord, ignoreCase=true) }
                                     Row(Modifier.fillMaxWidth().padding(vertical=1.dp),verticalAlignment=Alignment.CenterVertically) {
                                         Text(builtInWord,color=if(wordEnabled) Cream else MutedColor,fontSize=11.sp,modifier=Modifier.weight(1f))
@@ -970,6 +987,7 @@ class MainActivity : ComponentActivity() {
                                         })
                                     }
                                 }
+                                if(shownWords==0) Text("واژه‌ای با این عبارت پیدا نشد.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(8.dp))
                             }
                         } else {
                             Text("این موضوع واژهٔ پیش‌فرض ندارد؛ واژه‌های موردنظر را در فهرست اختصاصی اضافه کن.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=6.dp))
