@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
     var versionName by remember { mutableStateOf("1.0.67") }
     var versionCode by remember { mutableStateOf("67") }
     var notes by remember { mutableStateOf("بهبود عملکرد و رفع مشکلات") }
+    var releaseTopic by remember { mutableStateOf("به‌روزرسانی PARTY X") }
     var publishMessage by remember { mutableStateOf("") }
     var forceUpdate by remember { mutableStateOf(false) }
     var publishedVersions by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -719,6 +720,16 @@ class MainActivity : ComponentActivity() {
                         OutlinedTextField(value=announcementTitle,onValueChange={announcementTitle=it.take(70)},label={Text("عنوان اطلاعیه")},singleLine=true,modifier=Modifier.fillMaxWidth())
                         OutlinedTextField(value=announcementBody,onValueChange={announcementBody=it.take(600)},label={Text("متن اطلاعیه")},minLines=3,maxLines=6,modifier=Modifier.fillMaxWidth().padding(top=8.dp))
                         OutlinedTextField(value=announcementGame,onValueChange={announcementGame=it.take(40)},label={Text("محدوده نمایش (همه بازی‌ها یا نام بازی)")},singleLine=true,modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        OutlinedButton(onClick={
+                            val server=httpServer
+                            if(server==null || !running) announcementStatus="ابتدا سرور را روشن کن."
+                            else {
+                                val result=server.updateAnnouncements(server.adminKey(),JSONObject().put("enabled",false).put("message",""))
+                                announcementEnabled=false
+                                announcementBody=""
+                                announcementStatus=if(result.optBoolean("success")) "اطلاعیه غیرفعال و حذف شد." else "حذف اطلاعیه ناموفق بود."
+                            }
+                        },enabled=running,modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Color(0xFFFF8A75))) { Text("حذف کامل اطلاعیه") }
                         Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().padding(top=7.dp)) {
                             Text("فعال بودن اطلاعیه",color=Cream,modifier=Modifier.weight(1f))
                             Switch(checked=announcementEnabled,onCheckedChange={announcementEnabled=it})
@@ -1417,6 +1428,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Text(selectedName, color=Cream, fontSize=12.sp, modifier=Modifier.padding(vertical=8.dp))
                     OutlinedTextField(versionName,{versionName=it},label={Text("شماره نسخه، مثلاً 1.0.1")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    OutlinedTextField(releaseTopic,{releaseTopic=it.take(80)},label={Text("موضوع آپدیت (عنوانی که بازیکن می‌بیند)")},singleLine=true,modifier=Modifier.fillMaxWidth().padding(top=8.dp))
                     OutlinedTextField(versionCode,{versionCode=it.filter(Char::isDigit)},label={Text("کد نسخه (باید از قبلی بیشتر باشد)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
                     OutlinedTextField(notes,{notes=it},label={Text("توضیحات تغییرات")},modifier=Modifier.fillMaxWidth().padding(top=8.dp),minLines=2)
                     Surface(color=Panel,shape=RoundedCornerShape(16.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.35f)),modifier=Modifier.fillMaxWidth().padding(top=10.dp)) {
@@ -1454,7 +1466,7 @@ class MainActivity : ComponentActivity() {
                                 if(!temp.renameTo(target)) error("ذخیره فایل APK ناموفق بود")
                                 val archive=File(dir,"release-"+code+".apk")
                                 target.copyTo(archive,overwrite=true)
-                                val manifest=JSONObject().put("versionName",versionName.trim()).put("versionCode",code).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("apkPath","/update/latest.apk")
+                                val manifest=JSONObject().put("versionName",versionName.trim()).put("versionCode",code).put("topic",releaseTopic.trim()).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("apkPath","/update/latest.apk")
                                 File(dir,"latest.json").writeText(manifest.toString(),Charsets.UTF_8)
                                 val historyFile=File(dir,"releases.json")
                                 val history=try{if(historyFile.isFile) JSONArray(historyFile.readText()) else JSONArray()}catch(_:Exception){JSONArray()}
@@ -1466,7 +1478,7 @@ class MainActivity : ComponentActivity() {
                                         updated.put(row)
                                     }
                                 }
-                                updated.put(JSONObject().put("versionName",versionName.trim()).put("versionCode",code).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("active",true).put("apkFile",archive.name).put("publishedAt",System.currentTimeMillis()))
+                                updated.put(JSONObject().put("versionName",versionName.trim()).put("versionCode",code).put("topic",releaseTopic.trim()).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("active",true).put("apkFile",archive.name).put("publishedAt",System.currentTimeMillis()))
                                 historyFile.writeText(updated.toString(),Charsets.UTF_8)
                                 publishedVersions=(0 until updated.length()).mapNotNull{updated.optJSONObject(it)}.reversed()
                                 publishMessage="نسخه "+versionName.trim()+" منتشر و در تاریخچه ذخیره شد."
@@ -1484,7 +1496,8 @@ class MainActivity : ComponentActivity() {
                             Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment=Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text("نسخه "+release.optString("versionName")+"  •  کد "+code,color=Cream,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                                        Text(release.optString("topic").ifBlank { "به‌روزرسانی PARTY X" },color=Gold,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                                        Text("نسخه "+release.optString("versionName")+"  •  کد "+code,color=Cream,fontWeight=FontWeight.Bold,fontSize=11.sp)
                                         Text(if(active) "فعال برای دریافت کاربران" else "غیرفعال",color=if(active) Color(0xFF63D69A) else MutedColor,fontSize=10.sp)
                                     }
                                     TextButton(onClick={
@@ -1507,7 +1520,7 @@ class MainActivity : ComponentActivity() {
                                                 archive.copyTo(tempApk,overwrite=true)
                                                 if(latestApk.exists() && !latestApk.delete()) error("جایگزینی فایل نسخه فعال ناموفق بود.")
                                                 if(!tempApk.renameTo(latestApk)) error("آماده‌سازی فایل نسخه فعال ناموفق بود.")
-                                                val manifest=JSONObject().put("versionName",release.optString("versionName")).put("versionCode",code).put("notes",release.optString("notes")).put("forceUpdate",release.optBoolean("forceUpdate",false)).put("apkPath","/update/latest.apk")
+                                                val manifest=JSONObject().put("versionName",release.optString("versionName")).put("versionCode",code).put("topic",release.optString("topic","به‌روزرسانی PARTY X")).put("notes",release.optString("notes")).put("forceUpdate",release.optBoolean("forceUpdate",false)).put("apkPath","/update/latest.apk")
                                                 val tempManifest=File(dir,"latest.json.tmp")
                                                 tempManifest.writeText(manifest.toString(),Charsets.UTF_8)
                                                 val currentManifest=File(dir,"latest.json")
@@ -1540,6 +1553,23 @@ class MainActivity : ComponentActivity() {
                                     },enabled=active || !release.optBoolean("active",false)) { Text(if(release.optBoolean("forceUpdate",false)) "اجباری • تغییر به اختیاری" else "اختیاری • تغییر به اجباری",color=if(release.optBoolean("forceUpdate",false)) Color(0xFFFFC46B) else Gold,fontSize=10.sp) }
                                 }
                                 Text(release.optString("notes"),color=MutedColor,fontSize=10.sp,maxLines=2)
+                                TextButton(onClick={
+                                    try {
+                                        val dir=File(context.filesDir,"updates")
+                                        if(active) {
+                                            val latest=File(dir,"latest.apk")
+                                            val manifest=File(dir,"latest.json")
+                                            if(latest.exists() && !latest.delete()) error("حذف فایل فعال ناموفق بود")
+                                            if(manifest.exists() && !manifest.delete()) error("حذف اطلاعات انتشار ناموفق بود")
+                                        }
+                                        val archive=File(dir,release.optString("apkFile","release-"+code+".apk"))
+                                        if(archive.exists() && !archive.delete()) error("حذف فایل آرشیو ناموفق بود")
+                                        publishedVersions=publishedVersions.filterNot { it.optInt("versionCode")==code }
+                                        val all=JSONArray(); publishedVersions.forEach{all.put(it)}
+                                        File(dir,"releases.json").writeText(all.toString(),Charsets.UTF_8)
+                                        publishMessage="رکورد و فایل نسخه "+release.optString("versionName")+" حذف شد."
+                                    } catch(e:Exception) { publishMessage="حذف نسخه ناموفق بود: "+(e.message?: "خطا") }
+                                },colors=ButtonDefaults.textButtonColors(contentColor=Color(0xFFFF8A75))) { Text("حذف این نسخه") }
                                 Text(if(!active) "وضعیت: غیرفعال؛ آپدیت لازم نیست" else if(release.optBoolean("forceUpdate",false)) "سیاست: نصب اجباری" else "سیاست: اختیاری",color=MutedColor,fontSize=9.sp)
                             }
                         }
