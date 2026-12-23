@@ -935,8 +935,10 @@ class MainActivity : ComponentActivity() {
                                         }
                                         if(report.optBoolean("reviewed")) {
                                             if(report.optString("decision")=="rejected") {
-                                                Text("گزارش رد شد؛ امتیاز و سکه طبق تشخیص سیستم محاسبه شد.",color=Color(0xFFFF9A83),fontSize=11.sp,fontWeight=FontWeight.Bold)
-                                                Text("دلیل: " + report.optString("rejectionReason"),color=Cream,fontSize=10.sp)
+                                                Text("تشخیص سیستم تأیید شد؛ پاداش عادی بر اساس پاسخ‌های معتبر پرداخت شده است.",color=Color(0xFFFF9A83),fontSize=11.sp,fontWeight=FontWeight.Bold)
+                                                Text("تعداد پاسخ‌های معتبر: " + (report.optJSONObject("automaticCorrectCounts")?.toString() ?: "{}"),color=Cream,fontSize=10.sp)
+                                                Text("پاداش سکه: " + (report.optJSONObject("coinRewards")?.toString() ?: "{}"),color=Gold,fontSize=10.sp)
+                                                Text("دلیل رد گزارش: " + report.optString("rejectionReason"),color=Cream,fontSize=10.sp)
                                             } else {
                                                 Text("بررسی نهایی ثبت شده • برنده: " + report.optString("finalWinner").ifBlank { "مساوی" },color=Color(0xFF69DDA4),fontSize=11.sp,fontWeight=FontWeight.Bold)
                                                 Text("تعداد درست: " + (report.optJSONObject("correctCounts")?.toString() ?: "{}"),color=Cream,fontSize=9.sp)
@@ -968,8 +970,8 @@ class MainActivity : ComponentActivity() {
                                             OutlinedButton(onClick={
                                                 val res=httpServer?.rejectNameFamilyRoundReport(httpServer!!.adminKey(),report.optString("id"),rejectReason)
                                                 if(res?.optBoolean("success")==true) {
-                                                    reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","rejected").put("rejectionReason",rejectReason) else old }
-                                                    adminMessage="گزارش رد شد؛ هیچ سکه یا امتیازی تغییر نکرد."
+                                                    reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","rejected").put("rejectionReason",rejectReason).put("automaticCorrectCounts",res.optJSONObject("correctCounts")).put("coinRewards",res.optJSONObject("coinRewards")).put("finalWinner",res.optString("winner")) else old }
+                                                    adminMessage="گزارش رد شد؛ تشخیص سیستم تأیید شد و پاداش‌های عادی بر اساس جواب‌های درست پرداخت شدند."
                                                 } else adminMessage="رد گزارش ناموفق بود: " + (res?.optString("error") ?: "خطای اتصال")
                                             },enabled=rejectReason.trim().length>=3,modifier=Modifier.fillMaxWidth().padding(top=5.dp)){Text("رد گزارش بدون تغییر امتیاز و سکه",color=Gold)}
                                         }
