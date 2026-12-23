@@ -304,15 +304,22 @@ class PartyXBackend(private val root: File) {
         val scores = JSONObject()
         for (i in 0 until players.length()) scores.put(players.optString(i), 0)
         for (field in fields) {
+            val counts = HashMap<String, Int>()
             for (i in 0 until players.length()) {
                 val playerName = players.optString(i)
                 val value = submissions.optJSONObject(playerName)?.optString(field).orEmpty().trim()
                 if (value.isNotBlank()) {
-                    val otherBlank = (0 until players.length()).any { j ->
-                        val other = players.optString(j)
-                        other != playerName && submissions.optJSONObject(other)?.optString(field).isNullOrBlank()
-                    }
-                    scores.put(playerName, scores.optInt(playerName) + if (otherBlank) 2 else 1)
+                    val normalized = normalizePersianAnswer(value)
+                    counts[normalized] = (counts[normalized] ?: 0) + 1
+                }
+            }
+            for (i in 0 until players.length()) {
+                val playerName = players.optString(i)
+                val value = submissions.optJSONObject(playerName)?.optString(field).orEmpty().trim()
+                if (value.isNotBlank()) {
+                    val normalized = normalizePersianAnswer(value)
+                    val points = if ((counts[normalized] ?: 0) == 1) 10 else 5
+                    scores.put(playerName, scores.optInt(playerName) + points)
                 }
             }
         }
@@ -2438,7 +2445,7 @@ class PartyXBackend(private val root: File) {
                         val playerName = keys.next()
                         val value = submissions.optJSONObject(playerName)?.optString(field)?.trim().orEmpty()
                         if (value.isNotBlank()) {
-                            val normalized = value.lowercase().replace("ي", "ی").replace("ك", "ک")
+                            val normalized = normalizePersianAnswer(value)
                             counts[normalized] = (counts[normalized] ?: 0) + 1
                         }
                     }
@@ -2447,12 +2454,9 @@ class PartyXBackend(private val root: File) {
                         val playerName = scored.next()
                         val value = submissions.optJSONObject(playerName)?.optString(field)?.trim().orEmpty()
                         if (value.isNotBlank()) {
-                            val normalized = value.lowercase().replace("ي", "ی").replace("ك", "ک")
-                            val otherPlayersLeftBlank = (0 until players.length()).any { index ->
-                                val other = players.optString(index)
-                                other != playerName && submissions.optJSONObject(other)?.optString(field).isNullOrBlank()
-                            }
-                            scores.put(playerName, scores.optInt(playerName) + if (otherPlayersLeftBlank) 2 else 1)
+                            val normalized = normalizePersianAnswer(value)
+                            val points = if ((counts[normalized] ?: 0) == 1) 10 else 5
+                            scores.put(playerName, scores.optInt(playerName) + points)
                         }
                     }
                 }
