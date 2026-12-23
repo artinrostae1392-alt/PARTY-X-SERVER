@@ -2065,6 +2065,7 @@ class PartyXBackend(private val root: File) {
         if (game == "نقاشی و حدس" && action.optString("type") == "clear_drawing") {
             if (username != current.optString("drawer")) return@synchronized JSONObject().put("error", "only_drawer_can_draw")
             current.put("strokes", JSONArray())
+            current.put("strokeRevision", current.optInt("strokeRevision", 0) + 1)
         }
         if (game == "نقاشی و حدس" && action.optString("type") == "report_drawer") {
             val drawer = current.optString("drawer")
