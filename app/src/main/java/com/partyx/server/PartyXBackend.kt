@@ -1820,8 +1820,8 @@ class PartyXBackend(private val root: File) {
                 fresh.put("letter", letters[Random.nextInt(letters.size)])
                     .put("submissions", JSONObject()).put("scores", JSONObject()).put("winner", "")
                     .put("validation", JSONObject()).put("rawSubmissions", JSONObject()).put("botMessages", JSONArray())
-                    .put("turnIndex", 0).put("turnStartedAt", System.currentTimeMillis())
-                    .put("turnDurationSeconds", state.getJSONObject("gameConfig").optInt("nameFamilyTurnSeconds",35).coerceIn(10,180))
+                    .put("roundStartedAt", System.currentTimeMillis())
+                    .put("roundDurationSeconds", state.getJSONObject("gameConfig").optInt("nameFamilyTurnSeconds",60).coerceIn(15,180))
             } else {
                 fresh.put("board", JSONArray().also { board -> repeat(if (selectedGame == "چهار در یک خط") 42 else 9) { board.put("") } })
                     .put("turn", "X")
@@ -1838,20 +1838,22 @@ class PartyXBackend(private val root: File) {
         }
         if (match.optString("game") == "اسم و فامیل" && gameState.optString("result").isBlank() && players.length() > 0) {
             val subs = gameState.optJSONObject("submissions") ?: JSONObject()
-            val index = gameState.optInt("turnIndex",0).coerceIn(0,players.length()-1)
-            val seconds = gameState.optInt("turnDurationSeconds",35).coerceIn(10,180)
+            val seconds = gameState.optInt("roundDurationSeconds",60).coerceIn(15,180)
             val now = System.currentTimeMillis()
-            if (subs.length() < players.length() && now - gameState.optLong("turnStartedAt",now) >= seconds * 1000L) {
-                val timedOut = players.optString(index)
+            if (subs.length() < players.length() && now - gameState.optLong("roundStartedAt",now) >= seconds * 1000L) {
                 val empty = JSONObject()
                 val verdict = JSONObject()
                 val keys = (state.optJSONObject("nameFamilyCategories") ?: JSONObject()).keys()
                 while(keys.hasNext()) { val field=keys.next(); if(state.optJSONObject("nameFamilyCategories")?.optJSONObject(field)?.optBoolean("enabled",false)==true) { empty.put(field,""); verdict.put(field,"timeout") } }
-                subs.put(timedOut,empty)
-                (gameState.optJSONObject("rawSubmissions") ?: JSONObject().also { gameState.put("rawSubmissions",it) }).put(timedOut,JSONObject(empty.toString()))
-                (gameState.optJSONObject("validation") ?: JSONObject().also { gameState.put("validation",it) }).put(timedOut,verdict)
-                gameState.put("turnIndex",(index+1)%players.length()).put("turnStartedAt",now)
-                if(subs.length() >= players.length()) completeTimedNameFamilyRound(gameState,players)
+                for (i in 0 until players.length()) {
+                    val player = players.optString(i)
+                    if (!subs.has(player)) {
+                        subs.put(player,JSONObject(empty.toString()))
+                        (gameState.optJSONObject("rawSubmissions") ?: JSONObject().also { gameState.put("rawSubmissions",it) }).put(player,JSONObject(empty.toString()))
+                        (gameState.optJSONObject("validation") ?: JSONObject().also { gameState.put("validation",it) }).put(player,JSONObject(verdict.toString()))
+                    }
+                }
+                completeTimedNameFamilyRound(gameState,players)
                 save()
             }
         }
@@ -1872,10 +1874,9 @@ class PartyXBackend(private val root: File) {
         val visibleState = JSONObject(gameState.toString()).put("matchId", matchId).put("game", match.optString("game"))
             .put("players", JSONArray(players.toString()))
         if (match.optString("game") == "اسم و فامیل" && players.length() > 0) {
-            val turnIndex = gameState.optInt("turnIndex",0).coerceIn(0,players.length()-1)
-            val seconds = gameState.optInt("turnDurationSeconds",35)
-            visibleState.put("currentTurn",players.optString(turnIndex))
-                .put("turnRemainingMs",(gameState.optLong("turnStartedAt",System.currentTimeMillis())+seconds*1000L-System.currentTimeMillis()).coerceAtLeast(0L))
+            val seconds = gameState.optInt("roundDurationSeconds",60)
+            visibleState.put("currentTurn","")
+                .put("turnRemainingMs",(gameState.optLong("roundStartedAt",System.currentTimeMillis())+seconds*1000L-System.currentTimeMillis()).coerceAtLeast(0L))
                 .put("turnSeconds",seconds)
             val active = JSONArray()
             val categories = state.optJSONObject("nameFamilyCategories") ?: JSONObject()
@@ -2399,11 +2400,9 @@ class PartyXBackend(private val root: File) {
             if (current.optString("result").isNotEmpty()) return@synchronized JSONObject().put("error", "game_finished")
             val submissions = current.optJSONObject("submissions") ?: JSONObject().also { current.put("submissions", it) }
             if (submissions.has(username)) return@synchronized JSONObject().put("error", "already_submitted")
-            val turnIndex = current.optInt("turnIndex",0).coerceIn(0,(players.length()-1).coerceAtLeast(0))
-            if (players.length() > 0 && players.optString(turnIndex) != username) return@synchronized JSONObject().put("error","not_your_turn")
-            val turnSeconds = current.optInt("turnDurationSeconds",35)
-            if (System.currentTimeMillis()-current.optLong("turnStartedAt",System.currentTimeMillis()) >= turnSeconds*1000L)
-                return@synchronized JSONObject().put("error","turn_expired")
+            val roundSeconds = current.optInt("roundDurationSeconds",60)
+            if (System.currentTimeMillis()-current.optLong("roundStartedAt",System.currentTimeMillis()) >= roundSeconds*1000L)
+                return@synchronized JSONObject().put("error","round_expired")
             val incoming = action.optJSONObject("answers") ?: JSONObject()
             val fields = mutableListOf<String>()
             val categoryKeys = (state.optJSONObject("nameFamilyCategories") ?: JSONObject()).keys()
@@ -2435,7 +2434,6 @@ class PartyXBackend(private val root: File) {
             val rawSubmissions = current.optJSONObject("rawSubmissions") ?: JSONObject().also { current.put("rawSubmissions", it) }
             rawSubmissions.put(username, JSONObject(incoming.toString()))
             submissions.put(username, answers)
-            current.put("turnIndex",(turnIndex+1)%players.length()).put("turnStartedAt",System.currentTimeMillis())
             if (submissions.length() >= players.length()) {
                 val scores = JSONObject()
                 for (field in fields) {
