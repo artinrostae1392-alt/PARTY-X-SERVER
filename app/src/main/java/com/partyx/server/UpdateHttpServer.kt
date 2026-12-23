@@ -105,6 +105,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/admin/clans" -> if(!backend.isAdmin(session.headers["x-partyx-admin"]?: "")) json(JSONObject().put("error","unauthorized"),Response.Status.FORBIDDEN) else json(backend.allClans())
                         "/api/shop" -> json(backend.shop())
                         "/api/shop/daily" -> json(backend.dailyShopOffers(username))
+                         "/api/chest/open" -> { val r=backend.openChest(username,b.optString("chestType")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/shop/daily/claim" -> { val r=backend.claimDailyFreeItem(username,b.optString("itemId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/missions" -> json(backend.missionStatus(username))
                         "/api/missions/claim" -> { val r=backend.claimMissionReward(username,b.optString("missionId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
