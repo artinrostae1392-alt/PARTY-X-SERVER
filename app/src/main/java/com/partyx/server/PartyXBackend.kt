@@ -172,6 +172,26 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success",true).put("categories",JSONObject(categories.toString()))
     }
 
+    fun updateNameFamilyBuiltInWord(key: String, fieldInput: String, wordInput: String, enabled: Boolean): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val field = fieldInput.trim().take(24)
+        val word = wordInput.trim().take(80)
+        val categories = state.getJSONObject("nameFamilyCategories")
+        if (!categories.has(field) || word.isBlank() || builtInNameFamilyWords()[field].orEmpty().none { normalizePersianAnswer(it) == normalizePersianAnswer(word) })
+            return@synchronized JSONObject().put("error", "invalid_builtin_word")
+        val category = categories.getJSONObject(field)
+        val disabled = category.optJSONArray("disabledBuiltInWords") ?: JSONArray()
+        val filtered = JSONArray()
+        for (i in 0 until disabled.length()) {
+            val existing = disabled.optString(i)
+            if (normalizePersianAnswer(existing) != normalizePersianAnswer(word)) filtered.put(existing)
+        }
+        if (!enabled) filtered.put(word)
+        category.put("disabledBuiltInWords", filtered)
+        save()
+        JSONObject().put("success", true).put("categories", JSONObject(categories.toString()))
+    }
+
     fun updateNameFamilyWord(key: String, fieldInput: String, wordInput: String, remove: Boolean = false): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
         val field = fieldInput.trim().take(24)
@@ -376,7 +396,9 @@ class PartyXBackend(private val root: File) {
     private fun isKnownNameFamilyAnswer(field: String, value: String): Boolean {
         val normalized = normalizePersianAnswer(value)
         val category = state.optJSONObject("nameFamilyCategories")?.optJSONObject(field) ?: JSONObject()
-        val builtIn = category.optBoolean("builtInEnabled", true) && builtInNameFamilyWords()[field].orEmpty().any { normalizePersianAnswer(it) == normalized }
+        val disabledBuiltIn = category.optJSONArray("disabledBuiltInWords") ?: JSONArray()
+        val wordDisabled = (0 until disabledBuiltIn.length()).any { normalizePersianAnswer(disabledBuiltIn.optString(it)) == normalized }
+        val builtIn = category.optBoolean("builtInEnabled", true) && !wordDisabled && builtInNameFamilyWords()[field].orEmpty().any { normalizePersianAnswer(it) == normalized }
         val custom = state.optJSONObject("nameFamilyDictionary")?.optJSONArray(field)
         val adminApproved = custom?.let { words -> (0 until words.length()).any { normalizePersianAnswer(words.optString(it)) == normalized } } == true
         return builtIn || adminApproved
