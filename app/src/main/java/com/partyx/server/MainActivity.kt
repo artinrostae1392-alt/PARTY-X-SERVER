@@ -45,6 +45,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import org.json.JSONObject
 import org.json.JSONArray
 
@@ -53,6 +56,33 @@ private val Deep = Color(0xFF17110B)
 private val Panel = Color(0xFF2A1D12)
 private val Cream = Color(0xFFFFF6E5)
 private val MutedColor = Color(0xFFC5B49B)
+
+private suspend fun searchNameFamilySuggestions(topic: String): List<String> = withContext(Dispatchers.IO) {
+    val query = URLEncoder.encode(topic.trim(), "UTF-8")
+    val url = URL("https://fa.wikipedia.org/w/api.php?action=query&list=search&srsearch=$query&format=json&utf8=1&srlimit=30")
+    val connection = (url.openConnection() as HttpURLConnection).apply {
+        requestMethod = "GET"
+        connectTimeout = 9000
+        readTimeout = 12000
+        setRequestProperty("User-Agent", "PARTYX-Server/1.0 (word suggestion helper)")
+    }
+    try {
+        val response = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val results = JSONObject(response).optJSONObject("query")?.optJSONArray("search") ?: JSONArray()
+        val words = linkedSetOf<String>()
+        for (i in 0 until results.length()) {
+            val title = results.optJSONObject(i)?.optString("title").orEmpty()
+                .replace(Regex("<[^>]*>"), "")
+                .replace("&amp;", "&").replace("&quot;", "\"").replace("&#039;", "'")
+                .trim()
+            if (title.length in 2..48 && title.split(" ").size <= 5 &&
+                !title.contains("رده:") && !title.contains("ویکی‌پدیا")) words.add(title)
+        }
+        words.toList()
+    } finally {
+        connection.disconnect()
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -167,6 +197,10 @@ class MainActivity : ComponentActivity() {
     var nameFamilyTurnSeconds by remember { mutableIntStateOf(35) }
     var nameFamilyWordField by remember { mutableStateOf("name") }
     var nameFamilyWord by remember { mutableStateOf("") }
+    var nameFamilySuggestions by remember { mutableStateOf(listOf<String>()) }
+    var nameFamilySuggestionLoading by remember { mutableStateOf(false) }
+    var nameFamilySuggestionMessage by remember { mutableStateOf("") }
+    val nameFamilySuggestionScope = rememberCoroutineScope()
     var resetConfirm by remember { mutableStateOf("") }
     var resetPhrase by remember { mutableStateOf("") }
 
@@ -899,6 +933,63 @@ class MainActivity : ComponentActivity() {
                                 TextButton(onClick={ nameFamilyWordField=wordCategoryId },modifier=Modifier.fillMaxWidth()) {
                                     Text((if(nameFamilyWordField==wordCategoryId) "✓ " else "") + wordCategory.optString("title",wordCategoryId),
                                         color=if(nameFamilyWordField==wordCategoryId) Gold else Cream)
+                                }
+                            }
+                        }
+                        val selectedTopicTitle = categories.optJSONObject(nameFamilyWordField)?.optString("title", nameFamilyWordField) ?: nameFamilyWordField
+                        OutlinedButton(
+                            onClick = {
+                                nameFamilySuggestionScope.launch {
+                                    nameFamilySuggestionLoading = true
+                                    nameFamilySuggestionMessage = ""
+                                    nameFamilySuggestions = emptyList()
+                                    try {
+                                        nameFamilySuggestions = searchNameFamilySuggestions(selectedTopicTitle)
+                                        nameFamilySuggestionMessage = if (nameFamilySuggestions.isEmpty()) "پیشنهادی پیدا نشد؛ نام موضوع را دقیق‌تر انتخاب کن." else "این‌ها پیشنهادهای جست‌وجوی اینترنتی هستند؛ قبل از ثبت بررسی‌شان کن."
+                                    } catch (_: Exception) {
+                                        nameFamilySuggestionMessage = "جست‌وجو انجام نشد. اتصال اینترنت را بررسی کن."
+                                    } finally {
+                                        nameFamilySuggestionLoading = false
+                                    }
+                                }
+                            },
+                            enabled = !nameFamilySuggestionLoading && nameFamilyWordField.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (nameFamilySuggestionLoading) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Gold)
+                                Spacer(Modifier.width(8.dp))
+                                Text("در حال جست‌وجوی اینترنتی…", color = Gold)
+                            } else {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = Gold)
+                                Spacer(Modifier.width(8.dp))
+                                Text("پیشنهاد واژه برای «$selectedTopicTitle»", color = Gold)
+                            }
+                        }
+                        if (nameFamilySuggestionMessage.isNotBlank()) {
+                            Text(nameFamilySuggestionMessage, color = MutedColor, fontSize = 10.sp, modifier = Modifier.padding(vertical = 5.dp))
+                        }
+                        if (nameFamilySuggestions.isNotEmpty()) {
+                            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(8.dp)) {
+                                Text("واژه‌های پیشنهادی؛ برای ثبت، دکمهٔ + را بزن", color = Gold, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                nameFamilySuggestions.forEach { suggestion ->
+                                    val currentWords = nameFamilyConfig.optJSONObject("dictionary")?.optJSONArray(nameFamilyWordField) ?: JSONArray()
+                                    val alreadyAdded = (0 until currentWords.length()).any { currentWords.optString(it).trim().equals(suggestion.trim(), ignoreCase = true) }
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(suggestion, color = Cream, modifier = Modifier.weight(1f), fontSize = 12.sp)
+                                        IconButton(
+                                            onClick = {
+                                                val res = httpServer?.updateNameFamilyWord(httpServer!!.adminKey(), nameFamilyWordField, suggestion, false)
+                                                if (res?.optBoolean("success") == true) {
+                                                    nameFamilyConfig = JSONObject(nameFamilyConfig.toString()).put("dictionary", res.optJSONObject("dictionary"))
+                                                    nameFamilySuggestionMessage = "«$suggestion» به واژه‌نامه اضافه شد."
+                                                } else nameFamilySuggestionMessage = "ثبت «$suggestion» ناموفق بود."
+                                            },
+                                            enabled = !alreadyAdded
+                                        ) {
+                                            Icon(Icons.Default.AddCircle, contentDescription = "افزودن واژه", tint = if (alreadyAdded) MutedColor else Gold)
+                                        }
+                                    }
                                 }
                             }
                         }
