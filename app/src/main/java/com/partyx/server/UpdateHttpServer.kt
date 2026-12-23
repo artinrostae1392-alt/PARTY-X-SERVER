@@ -34,6 +34,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun rejectNameFamilyRoundReport(key:String,id:String,reason:String):JSONObject=backend.adminRejectNameFamilyRoundReport(key,id,reason)
     fun nameFamilyAdminConfig(key:String):JSONObject=backend.nameFamilyAdminConfig(key)
     fun updateNameFamilyCategory(key:String,id:String,title:String,enabled:Boolean,builtInEnabled:Boolean?=null):JSONObject=backend.updateNameFamilyCategory(key,id,title,enabled,builtInEnabled)
+    fun updateNameFamilyBuiltInWord(key:String,field:String,word:String,enabled:Boolean):JSONObject=backend.updateNameFamilyBuiltInWord(key,field,word,enabled)
     fun removeNameFamilyCategory(key:String,id:String):JSONObject=backend.removeNameFamilyCategory(key,id)
     fun updateNameFamilyWord(key:String,field:String,word:String,remove:Boolean=false):JSONObject=backend.updateNameFamilyWord(key,field,word,remove)
     fun updateNameFamilyTurnSeconds(key:String,seconds:Int):JSONObject=backend.updateNameFamilyTurnSeconds(key,seconds)
