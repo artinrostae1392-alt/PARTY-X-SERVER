@@ -938,6 +938,7 @@ class MainActivity : ComponentActivity() {
                                             Text("تعداد درست: " + (report.optJSONObject("correctCounts")?.toString() ?: "{}"),color=Cream,fontSize=9.sp)
                                             Text("سکه پرداخت‌شده: " + (report.optJSONObject("coinRewards")?.toString() ?: "{}"),color=Gold,fontSize=9.sp)
                                         } else {
+                                            var rejectReason by remember(report.optString("id")) { mutableStateOf("") }
                                             Button(onClick={
                                                 val decisionJson=JSONObject()
                                                 val playerKeysNow=all.keys()
@@ -954,10 +955,18 @@ class MainActivity : ComponentActivity() {
                                                 }
                                                 val res=httpServer?.resolveNameFamilyRoundReport(httpServer!!.adminKey(),report.optString("id"),decisionJson)
                                                 if(res?.optBoolean("success")==true) {
-                                                    reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("finalWinner",res.optString("winner")).put("correctCounts",res.optJSONObject("correctCounts")).put("wrongCounts",res.optJSONObject("wrongCounts")).put("coinRewards",res.optJSONObject("coinRewards")) else old }
+                                                    reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","round_review").put("finalWinner",res.optString("winner")).put("correctCounts",res.optJSONObject("correctCounts")).put("wrongCounts",res.optJSONObject("wrongCounts")).put("coinRewards",res.optJSONObject("coinRewards")) else old }
                                                     adminMessage="بررسی انجام شد؛ سکه‌ها بر اساس تعداد جواب‌های درست پرداخت شدند."
                                                 } else adminMessage="ثبت بررسی ناموفق بود: " + (res?.optString("error") ?: "خطای اتصال")
                                             },modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("ثبت بررسی و پرداخت سکه")}
+                                            OutlinedTextField(value=rejectReason,onValueChange={rejectReason=it.take(240)},label={Text("دلیل رد گزارش")},modifier=Modifier.fillMaxWidth().padding(top=7.dp),minLines=2,maxLines=3)
+                                            OutlinedButton(onClick={
+                                                val res=httpServer?.rejectNameFamilyRoundReport(httpServer!!.adminKey(),report.optString("id"),rejectReason)
+                                                if(res?.optBoolean("success")==true) {
+                                                    reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","rejected").put("rejectionReason",rejectReason) else old }
+                                                    adminMessage="گزارش رد شد؛ هیچ سکه یا امتیازی تغییر نکرد."
+                                                } else adminMessage="رد گزارش ناموفق بود: " + (res?.optString("error") ?: "خطای اتصال")
+                                            },enabled=rejectReason.trim().length>=3,modifier=Modifier.fillMaxWidth().padding(top=5.dp)){Text("رد گزارش بدون تغییر امتیاز و سکه",color=Gold)}
                                         }
                                     } else {
                                         Text("برندهٔ قبلی: " + report.optString("originalWinner"),color=Cream,fontSize=10.sp)
