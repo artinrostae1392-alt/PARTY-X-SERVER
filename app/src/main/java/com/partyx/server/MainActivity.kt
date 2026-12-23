@@ -956,8 +956,20 @@ class MainActivity : ComponentActivity() {
                         }
                         if(builtInWords.length()>0) {
                             Text("فهرست واژه‌های داخلی ("+builtInWords.length()+")",color=Gold,fontWeight=FontWeight.Bold,fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
-                            Column(Modifier.fillMaxWidth().heightIn(max=180.dp).verticalScroll(rememberScrollState()).background(Panel,RoundedCornerShape(10.dp)).padding(8.dp)) {
-                                Text((0 until builtInWords.length()).joinToString("، ") { builtInWords.optString(it) },color=Cream,fontSize=10.sp)
+                            val disabledBuiltInWords = selectedTopic.optJSONArray("disabledBuiltInWords") ?: JSONArray()
+                            Column(Modifier.fillMaxWidth().heightIn(max=260.dp).verticalScroll(rememberScrollState()).background(Panel,RoundedCornerShape(10.dp)).padding(8.dp)) {
+                                for(wordIndex in 0 until builtInWords.length()) {
+                                    val builtInWord = builtInWords.optString(wordIndex)
+                                    val wordEnabled = (0 until disabledBuiltInWords.length()).none { disabledBuiltInWords.optString(it).equals(builtInWord, ignoreCase=true) }
+                                    Row(Modifier.fillMaxWidth().padding(vertical=1.dp),verticalAlignment=Alignment.CenterVertically) {
+                                        Text(builtInWord,color=if(wordEnabled) Cream else MutedColor,fontSize=11.sp,modifier=Modifier.weight(1f))
+                                        Switch(checked=wordEnabled,onCheckedChange={v ->
+                                            val res=httpServer?.updateNameFamilyBuiltInWord(httpServer!!.adminKey(),nameFamilyWordField,builtInWord,v)
+                                            if(res?.optBoolean("success")==true) nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories"))
+                                            adminMessage=if(res?.optBoolean("success")==true) "وضعیت «$builtInWord» ذخیره شد." else "ذخیره وضعیت واژه ناموفق بود."
+                                        })
+                                    }
+                                }
                             }
                         } else {
                             Text("این موضوع واژهٔ پیش‌فرض ندارد؛ واژه‌های موردنظر را در فهرست اختصاصی اضافه کن.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=6.dp))
