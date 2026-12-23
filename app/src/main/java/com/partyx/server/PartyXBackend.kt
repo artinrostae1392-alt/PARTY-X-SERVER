@@ -819,13 +819,59 @@ class PartyXBackend(private val root: File) {
         val matchId = report.optString("matchId")
         val match = state.getJSONObject("publicMatches").optJSONObject(matchId)
             ?: return@synchronized JSONObject().put("error", "match_not_found")
+        val rawAll = report.optJSONObject("allAnswers") ?: JSONObject()
+        val validationAll = report.optJSONObject("allValidation") ?: JSONObject()
+        val bots = match.optJSONArray("botPlayers") ?: JSONArray()
+        val correctCounts = JSONObject()
+        var highest = -1
+        val leaders = JSONArray()
+        val playerKeys = rawAll.keys()
+        while (playerKeys.hasNext()) {
+            val playerName = playerKeys.next()
+            if ((0 until bots.length()).any { bots.optString(it) == playerName }) continue
+            val answers = rawAll.optJSONObject(playerName) ?: JSONObject()
+            val verdicts = validationAll.optJSONObject(playerName) ?: JSONObject()
+            var correct = 0
+            val fields = answers.keys()
+            while (fields.hasNext()) {
+                val field = fields.next()
+                if (answers.optString(field).isNotBlank() && verdicts.optString(field) == "valid") correct++
+            }
+            correctCounts.put(playerName, correct)
+            if (correct > highest) { highest = correct; leaders.put(playerName) }
+            else if (correct == highest) leaders.put(playerName)
+        }
+        val coinRewards = JSONObject()
+        val accounts = state.getJSONObject("accounts")
+        val countKeys = correctCounts.keys()
+        while (countKeys.hasNext()) {
+            val playerName = countKeys.next()
+            val correct = correctCounts.optInt(playerName)
+            val leader = (0 until leaders.length()).any { leaders.optString(it) == playerName }
+            val reward = correct * 2 + if (leader && highest > 0) 5 else 0
+            val account = player(playerName)
+            account.put("coins", account.optInt("coins") + reward)
+            account.put("xp", account.optInt("xp") + correct * 2)
+            account.put("level", account.optInt("xp") / 100 + 1)
+            coinRewards.put(playerName, reward)
+            val accountData = accounts.optJSONObject(accountKey(playerName))
+            if (accountData != null) {
+                val notifications = accountData.optJSONArray("notifications") ?: JSONArray().also { accountData.put("notifications", it) }
+                notifications.put(JSONObject().put("text", "گزارش اسم‌وفامیل رد شد؛ سیستم درست تشخیص داده بود. $correct پاسخ درست و $reward سکه دریافت کردی.").put("createdAt", System.currentTimeMillis()).put("read", false))
+            }
+        }
+        val finalWinner = if (leaders.length() == 1) leaders.optString(0) else ""
         report.put("reviewed", true).put("decision", "rejected").put("rejectionReason", reason)
-            .put("reviewedAt", System.currentTimeMillis())
+            .put("automaticCorrectCounts", correctCounts).put("coinRewards", coinRewards)
+            .put("finalWinner", finalWinner).put("reviewedAt", System.currentTimeMillis())
         match.put("reviewPending", false).put("settled", true).put("reportRejected", true)
-            .put("finishedAt", System.currentTimeMillis()).put("lastActivityAt", System.currentTimeMillis())
+            .put("winner", finalWinner).put("finishedAt", System.currentTimeMillis())
+            .put("lastActivityAt", System.currentTimeMillis())
         match.optJSONObject("gameState")?.put("reportRejected", true)?.put("reviewed", false)
+            ?.put("winner", finalWinner)?.put("coinRewards", JSONObject(coinRewards.toString()))
         save()
         JSONObject().put("success", true).put("reportId", reportId).put("reason", reason)
+            .put("correctCounts", correctCounts).put("coinRewards", coinRewards).put("winner", finalWinner)
     }
 
     fun adminResolveNameFamilyReport(key: String, reportId: String, winnerInput: String, rewardInput: Int, countsInput: JSONObject = JSONObject()): JSONObject = synchronized(lock) {
