@@ -720,6 +720,77 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("reports", result).put("total", result.length())
     }
 
+    fun adminResolveNameFamilyRoundReport(key: String, reportId: String, decisions: JSONObject): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val reports = state.getJSONArray("reports")
+        val report = (0 until reports.length()).mapNotNull { reports.optJSONObject(it) }
+            .firstOrNull { it.optString("id") == reportId && it.optString("reportType") == "name_family_round" }
+            ?: return@synchronized JSONObject().put("error", "report_not_found")
+        if (report.optBoolean("reviewed")) return@synchronized JSONObject().put("error", "already_reviewed")
+        val matchId = report.optString("matchId")
+        val match = state.getJSONObject("publicMatches").optJSONObject(matchId)
+            ?: return@synchronized JSONObject().put("error", "match_not_found")
+        val rawAll = report.optJSONObject("allAnswers") ?: JSONObject()
+        val correctCounts = JSONObject()
+        val wrongCounts = JSONObject()
+        val coinRewards = JSONObject()
+        var highest = -1
+        val leaders = JSONArray()
+        val playerKeys = rawAll.keys()
+        while (playerKeys.hasNext()) {
+            val playerName = playerKeys.next()
+            val answers = rawAll.optJSONObject(playerName) ?: JSONObject()
+            val playerDecisions = decisions.optJSONObject(playerName) ?: JSONObject()
+            var correct = 0
+            var wrong = 0
+            val fields = answers.keys()
+            while (fields.hasNext()) {
+                val field = fields.next()
+                val answer = answers.optString(field).trim()
+                if (answer.isBlank()) continue
+                if (playerDecisions.optBoolean(field, false)) correct++ else wrong++
+            }
+            correctCounts.put(playerName, correct)
+            wrongCounts.put(playerName, wrong)
+            if (correct > highest) {
+                highest = correct
+                leaders.put(playerName)
+            } else if (correct == highest) leaders.put(playerName)
+        }
+        val coinPerCorrect = 2
+        val leaderBonus = 5
+        val profiles = JSONArray()
+        val accounts = state.getJSONObject("accounts")
+        val countKeys = correctCounts.keys()
+        while (countKeys.hasNext()) {
+            val playerName = countKeys.next()
+            val correct = correctCounts.optInt(playerName)
+            val isLeader = (0 until leaders.length()).any { leaders.optString(it) == playerName }
+            val reward = correct * coinPerCorrect + if (isLeader && highest > 0) leaderBonus else 0
+            val account = player(playerName)
+            account.put("coins", account.optInt("coins") + reward)
+            account.put("xp", account.optInt("xp") + correct * 2)
+            account.put("level", account.optInt("xp") / 100 + 1)
+            coinRewards.put(playerName, reward)
+            val accountData = accounts.optJSONObject(accountKey(playerName))
+            if (accountData != null) {
+                val notifications = accountData.optJSONArray("notifications") ?: JSONArray().also { accountData.put("notifications", it) }
+                notifications.put(JSONObject().put("text", "بررسی اسم‌وفامیل انجام شد: $correct پاسخ درست و $reward سکه دریافت کردی.").put("createdAt", System.currentTimeMillis()).put("read", false))
+            }
+            profiles.put(JSONObject(account.toString()))
+        }
+        val finalWinner = if (leaders.length() == 1) leaders.optString(0) else ""
+        report.put("reviewed", true).put("decision", "round_review").put("finalWinner", finalWinner)
+            .put("correctCounts", correctCounts).put("wrongCounts", wrongCounts)
+            .put("coinRewards", coinRewards).put("reviewedAt", System.currentTimeMillis())
+        match.put("reviewPending", false).put("settled", true).put("winner", finalWinner)
+            .put("finishedAt", System.currentTimeMillis()).put("lastActivityAt", System.currentTimeMillis())
+        match.optJSONObject("gameState")?.put("winner", finalWinner).put("reviewed", true)
+        save()
+        JSONObject().put("success", true).put("winner", finalWinner).put("correctCounts", correctCounts)
+            .put("wrongCounts", wrongCounts).put("coinRewards", coinRewards).put("profiles", profiles)
+    }
+
     fun adminResolveNameFamilyReport(key: String, reportId: String, winnerInput: String, rewardInput: Int, countsInput: JSONObject = JSONObject()): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
         val reports = state.getJSONArray("reports")
@@ -2312,6 +2383,29 @@ class PartyXBackend(private val root: File) {
                 current.put("scores", scores).put("winner", winner).put("result", "round_complete")
             }
         }
+        if (game == "اسم و فامیل" && action.optString("type") == "report_round_answers") {
+            if (current.optString("result") != "round_complete") return@synchronized JSONObject().put("error", "game_not_finished")
+            val reports = state.getJSONArray("reports")
+            val existing = (0 until reports.length()).mapNotNull { reports.optJSONObject(it) }
+                .firstOrNull { it.optString("matchId") == matchId && it.optString("reportType") == "name_family_round" }
+            if (existing != null) return@synchronized JSONObject().put("success", true).put("reportId", existing.optString("id")).put("alreadyReported", true)
+            val report = JSONObject()
+                .put("id", UUID.randomUUID().toString())
+                .put("reporter", username)
+                .put("gameReport", true)
+                .put("reportType", "name_family_round")
+                .put("matchId", matchId)
+                .put("letter", current.optString("letter"))
+                .put("players", JSONArray(players.toString()))
+                .put("allAnswers", JSONObject(current.optJSONObject("rawSubmissions")?.toString() ?: "{}"))
+                .put("allValidation", JSONObject(current.optJSONObject("validation")?.toString() ?: "{}"))
+                .put("createdAt", System.currentTimeMillis())
+                .put("reviewed", false)
+            reports.put(report)
+            match.put("reviewPending", true)
+            save()
+            return@synchronized JSONObject().put("success", true).put("reportId", report.optString("id"))
+        }
         if (game == "اسم و فامیل" && action.optString("type") == "report_answer") {
             val target = cleanName(action.optString("target"))
             val field = action.optString("field").take(24)
@@ -2455,6 +2549,53 @@ class PartyXBackend(private val root: File) {
             "O" -> players.optString(1)
             "won", "round_complete", "forfeit" -> gameState.optString("winner")
             else -> ""
+        }
+        if (match.optString("game") == "اسم و فامیل") {
+            if (match.optBoolean("reviewPending")) return@synchronized JSONObject().put("error", "review_pending")
+            val rawAll = gameState.optJSONObject("rawSubmissions") ?: JSONObject()
+            val validationAll = gameState.optJSONObject("validation") ?: JSONObject()
+            val correctCounts = JSONObject()
+            val coinRewards = JSONObject()
+            val updatedProfiles = JSONArray()
+            val playerKeys = rawAll.keys()
+            var highest = -1
+            val leaders = JSONArray()
+            while (playerKeys.hasNext()) {
+                val playerName = playerKeys.next()
+                val raw = rawAll.optJSONObject(playerName) ?: JSONObject()
+                val verdicts = validationAll.optJSONObject(playerName) ?: JSONObject()
+                var correct = 0
+                val fields = raw.keys()
+                while (fields.hasNext()) {
+                    val field = fields.next()
+                    if (raw.optString(field).isNotBlank() && verdicts.optString(field) == "valid") correct++
+                }
+                correctCounts.put(playerName, correct)
+                if (correct > highest) { highest = correct; leaders.put(playerName) }
+                else if (correct == highest) leaders.put(playerName)
+            }
+            val allPlayers = match.optJSONArray("players") ?: JSONArray()
+            for (i in 0 until allPlayers.length()) {
+                val playerName = allPlayers.optString(i)
+                val bots = match.optJSONArray("botPlayers") ?: JSONArray()
+                if ((0 until bots.length()).any { bots.optString(it) == playerName }) continue
+                val correct = correctCounts.optInt(playerName, 0)
+                val leader = (0 until leaders.length()).any { leaders.optString(it) == playerName }
+                val reward = correct * 2 + if (leader && highest > 0) 5 else 0
+                val account = player(playerName)
+                account.put("coins", account.optInt("coins") + reward)
+                account.put("xp", account.optInt("xp") + correct * 2)
+                account.put("level", account.optInt("xp") / 100 + 1)
+                coinRewards.put(playerName, reward)
+                updatedProfiles.put(JSONObject(account.toString()))
+            }
+            val finalWinner = if (leaders.length() == 1) leaders.optString(0) else ""
+            match.put("settled", true).put("winner", finalWinner).put("finishedAt", System.currentTimeMillis())
+                .put("lastActivityAt", System.currentTimeMillis())
+            gameState.put("winner", finalWinner).put("coinRewards", coinRewards)
+            save()
+            return@synchronized JSONObject().put("success", true).put("winner", finalWinner).put("correctCounts", correctCounts)
+                .put("coinRewards", coinRewards).put("profiles", updatedProfiles)
         }
         val config = state.getJSONObject("gameConfig")
         val updated = JSONArray()
