@@ -768,7 +768,9 @@ class PartyXBackend(private val root: File) {
             val isLeader = (0 until leaders.length()).any { leaders.optString(it) == playerName }
             val reward = correct * coinPerCorrect + if (isLeader && highest > 0) leaderBonus else 0
             val account = player(playerName)
-            account.put("coins", account.optInt("coins") + reward)
+            val previousReward = match.optJSONObject("gameState")?.optJSONObject("coinRewards")?.optInt(playerName, 0) ?: 0
+            val reversible = minOf(previousReward.coerceAtLeast(0), account.optInt("coins", 0).coerceAtLeast(0))
+            account.put("coins", (account.optInt("coins") - reversible).coerceAtLeast(0) + reward)
             account.put("xp", account.optInt("xp") + correct * 2)
             account.put("level", account.optInt("xp") / 100 + 1)
             coinRewards.put(playerName, reward)
@@ -785,7 +787,7 @@ class PartyXBackend(private val root: File) {
             .put("coinRewards", coinRewards).put("reviewedAt", System.currentTimeMillis())
         match.put("reviewPending", false).put("settled", true).put("winner", finalWinner)
             .put("finishedAt", System.currentTimeMillis()).put("lastActivityAt", System.currentTimeMillis())
-        match.optJSONObject("gameState")?.put("winner", finalWinner).put("reviewed", true)
+        match.optJSONObject("gameState")?.put("winner", finalWinner).put("reviewed", true).put("coinRewards", JSONObject(coinRewards.toString()))
         save()
         JSONObject().put("success", true).put("winner", finalWinner).put("correctCounts", correctCounts)
             .put("wrongCounts", wrongCounts).put("coinRewards", coinRewards).put("profiles", profiles)
