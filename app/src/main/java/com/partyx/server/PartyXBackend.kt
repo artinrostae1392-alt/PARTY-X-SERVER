@@ -976,6 +976,37 @@ class PartyXBackend(private val root: File) {
         return JSONObject().put("items", items)
     }
 
+    /** Returns the exact next reward before a player spends gems. */
+    fun chestPreviews(usernameInput: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        val p = player(username)
+        val inventory = p.optJSONArray("inventory") ?: JSONArray()
+        val progress = p.optJSONObject("chestProgress") ?: JSONObject()
+        val catalog = shop().getJSONArray("items")
+        val definitions = listOf(
+            Triple("wood", 10, 100) to listOf("sticker_ghost", "drawing_canvas_sky", "drawing_brush_pink", "sticker_crown"),
+            Triple("iron", 25, 300) to listOf("frame_gold", "profile_background_midnight", "sticker_rocket", "drawing_canvas_rose", "drawing_brush_cyan"),
+            Triple("gold", 50, 700) to listOf("frame_royal", "frame_spectrum", "profile_background_galaxy", "badge_champion", "sticker_diamond")
+        )
+        val previews = JSONArray()
+        definitions.forEach { entry ->
+            val (type, cost, coins) = entry.first
+            val pool = entry.second
+            val opened = progress.optInt(type, 0).coerceAtLeast(0)
+            val rewardId = (0 until pool.size).map { pool[(opened + it) % pool.size] }
+                .firstOrNull { candidate ->
+                    (0 until inventory.length()).none { inventory.optString(it) == candidate } &&
+                        (0 until catalog.length()).any { catalog.optJSONObject(it)?.optString("id") == candidate }
+                }
+            val item = if (rewardId == null) null else (0 until catalog.length()).mapNotNull { catalog.optJSONObject(it) }
+                .firstOrNull { it.optString("id") == rewardId }
+            previews.put(JSONObject().put("type", type).put("gemCost", cost).put("coinsReward", coins)
+                .put("rewardId", rewardId ?: "").put("rewardName", item?.optString("name") ?: "پاداش سکه‌ای")
+                .put("rewardPreview", item?.optString("preview") ?: "🪙").put("nextOpening", opened + 1))
+        }
+        JSONObject().put("previews", previews).put("gems", p.optInt("gems"))
+    }
+
     /** Fixed, disclosed reward order; no random rolls and no duplicate inventory rewards. */
     fun openChest(usernameInput: String, chestTypeInput: String): JSONObject = synchronized(lock) {
         if (!featureEnabled("shopEnabled") || featureEnabled("maintenanceMode")) {
