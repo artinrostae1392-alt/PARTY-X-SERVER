@@ -787,7 +787,7 @@ class PartyXBackend(private val root: File) {
             .put("coinRewards", coinRewards).put("reviewedAt", System.currentTimeMillis())
         match.put("reviewPending", false).put("settled", true).put("winner", finalWinner)
             .put("finishedAt", System.currentTimeMillis()).put("lastActivityAt", System.currentTimeMillis())
-        match.optJSONObject("gameState")?.put("winner", finalWinner).put("reviewed", true).put("coinRewards", JSONObject(coinRewards.toString()))
+        match.optJSONObject("gameState")?.put("winner", finalWinner)?.put("reviewed", true)?.put("coinRewards", JSONObject(coinRewards.toString()))
         save()
         JSONObject().put("success", true).put("winner", finalWinner).put("correctCounts", correctCounts)
             .put("wrongCounts", wrongCounts).put("coinRewards", coinRewards).put("profiles", profiles)
