@@ -286,7 +286,12 @@ class PartyXBackend(private val root: File) {
         }
     }
     private fun normalizePersianAnswer(value: String): String =
-        value.trim().lowercase().replace("ي","ی").replace("ك","ک").replace("‌","").replace(" ","")
+        value.trim().lowercase()
+            .replace("ي","ی").replace("ى","ی").replace("ك","ک")
+            .replace("أ","ا").replace("إ","ا").replace("آ","ا")
+            .replace("ة","ه").replace("ـ","")
+            .replace(Regex("[\\u064B-\\u065F\\u0670]"), "")
+            .replace(Regex("[\\s\\u200C\\u200D]+"), "")
 
     private fun completeTimedNameFamilyRound(current: JSONObject, players: JSONArray) {
         val submissions = current.optJSONObject("submissions") ?: JSONObject()
@@ -331,8 +336,17 @@ class PartyXBackend(private val root: File) {
             "food" to setOf("آش","آبگوشت","املت","باقالی پلو","بستنی","برنج","پیتزا","پلو","ترشی","ته چین","جوجه","خورشت","دلمه","زرشک پلو","سالاد","سوپ","شله زرد","عدس پلو","قیمه","قرمه سبزی","کباب","کتلت","کوکو","ماکارونی","مرغ","نان","نودل","همبرگر","یخنی","ژله"),
             "animal" to setOf("آهو","اسب","الاغ","ببر","پلنگ","پنگوئن","تمساح","خرس","خرگوش","دلفین","روباه","زرافه","سگ","شتر","شیر","فیل","قورباغه","گاو","گربه","گورخر","مار","میمون","موش","نهنگ","عقاب","کبوتر","لاکپشت","یوز","خرچنگ","جغد")
         )
+        val expandedDictionary = mapOf(
+            "name" to setOf("آیدا","آوا","آتنا","آرمین","آرزو","آرش","آریا","ابوالفضل","اسماعیل","الهام","الناز","امیرحسین","امیرعلی","باران","بهنام","بیتا","پروانه","پگاه","پیمان","تابان","ترنم","ثنا","جابر","جلال","حامیه","حدیث","حکیم","خاطره","داریان","درسا","دل‌آرا","رایان","روناک","روژان","سپهر","ستایش","سودابه","سوگند","شروین","شیرین","صدف","عارف","فریبا","فرزانه","فرناز","کامران","کتایون","گلناز","لاله","لیلا","ماهان","مانی","مبینا","محدثه","مهراد","مهرسا","مونا","مهتاب","مهرداد","نادر","نازنین‌زهرا","نیکا","هلیا","هومن","یگانه"),
+            "surname" to setOf("آذری","آقایی","ابراهیمی","اسدی","افشاری","انصاری","ایزدی","باقرزاده","براتی","بزرگی","پاکزاد","پورمحمدی","ترابی","جعفری‌نژاد","جهانی","حاجی‌زاده","حسنی","خانی","دادخواه","درویشی","دهقانی","رستمی","رنجبر","روستایی","زاهدی","ساعی","سبحانی","سجادی","سلیمی","شاکری","شمس","صفری","طباطبایی","عابدی","عزیزی","غفاری","فلاح","قاسمی","قنبری","کاظمی","گلستانی","لطفی","مجیدی","محبی","مختاری","مددی","مقدم","مهرابی","نصیری","نیکنام","هادیان","یوسفی"),
+            "city" to setOf("آبادان","آمل","آستارا","آشتیان","ابهر","ابرکوه","اردکان","ارومیه","ازنا","اسلامشهر","اندیمشک","بجنورد","بیرجند","پاکدشت","پرند","پلدختر","تاکستان","تنکابن","خمین","خمینی‌شهر","خرم‌آباد","خوی","دامغان","درود","رامسر","رفسنجان","زرند","سمنان","شاهرود","شهرکرد","طبس","فردوس","فیروزآباد","گرگان","گنبدکاووس","لنگرود","مراغه","ملایر","میاندوآب","ورامین","کازرون","چابهار","ایذه","بندرلنگه","بندرترکمن","قائم‌شهر","بندرگز","بهشهر"),
+            "country" to setOf("آذربایجان","آفریقای جنوبی","اتریش","اردن","ارمنستان","اسپانیا","استونی","اسلواکی","اسلوونی","اوکراین","ایتالیا","ایرلند","بحرین","بلژیک","بلغارستان","برزیل","بنگلادش","بوسنی","تایلند","دانمارک","رواندا","رومانی","زامبیا","زیمبابوه","سودان","سوئیس","شیلی","صربستان","عربستان","غنا","قبرس","کره جنوبی","کره شمالی","کلمبیا","کنیا","لبنان","لیبی","مالزی","مجارستان","مراکش","نپال","نیوزیلند","هلند","ویتنام","یونان"),
+            "food" to setOf("آلبالوپلو","آش رشته","آش دوغ","آش شله قلمکار","باقالی","باقالی‌پلو","بامیه","باقلوا","بریان","بیسکویت","پاستا","پاناکوتا","پوره","ترخینه","حلوا","حلیم","خوراک لوبیا","خورش بادمجان","خورش فسنجان","خورش کرفس","دیزی","رشته‌پلو","زرشک","زولبیا","سمنو","شامی","شیرینی","عدسی","فرنی","فلافل","قلیه ماهی","قیمه نثار","کلم‌پلو","کله‌پاچه","کشک بادمجان","لازانیا","لوبیاپلو","مرصع‌پلو","نان سنگک","نان بربری","نان لواش","نان تافتون","نرگسی","وافل","یخ در بهشت"),
+            "animal" to setOf("آفتاب‌پرست","آلباتروس","آرمادیلو","بز","بزکوهی","بوقلمون","بلدرچین","پاندا","پشه","جوجه‌تیغی","حواصیل","خفاش","راکون","سمور","سنجاب","شاهین","شغال","عروس دریایی","غزال","فک","قناری","قوچ","کفتار","کرم ابریشم","گوزن","لاما","لک‌لک","مارمولک","مورچه","نهنگ آبی","وال","یوزپلنگ")
+        )
         val normalized = normalizePersianAnswer(value)
-        val builtIn = dictionaries[field]?.any { normalizePersianAnswer(it) == normalized } == true
+        val builtIn = (dictionaries[field].orEmpty() + expandedDictionary[field].orEmpty())
+            .any { normalizePersianAnswer(it) == normalized }
         val custom = state.optJSONObject("nameFamilyDictionary")?.optJSONArray(field)
         val adminApproved = custom?.let { words -> (0 until words.length()).any { normalizePersianAnswer(words.optString(it)) == normalized } } == true
         return builtIn || adminApproved
@@ -791,6 +805,27 @@ class PartyXBackend(private val root: File) {
         save()
         JSONObject().put("success", true).put("winner", finalWinner).put("correctCounts", correctCounts)
             .put("wrongCounts", wrongCounts).put("coinRewards", coinRewards).put("profiles", profiles)
+    }
+
+    fun adminRejectNameFamilyRoundReport(key: String, reportId: String, reasonInput: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val reports = state.getJSONArray("reports")
+        val report = (0 until reports.length()).mapNotNull { reports.optJSONObject(it) }
+            .firstOrNull { it.optString("id") == reportId && it.optString("reportType") == "name_family_round" }
+            ?: return@synchronized JSONObject().put("error", "report_not_found")
+        if (report.optBoolean("reviewed")) return@synchronized JSONObject().put("error", "already_reviewed")
+        val reason = reasonInput.trim().take(240)
+        if (reason.length < 3) return@synchronized JSONObject().put("error", "reason_required")
+        val matchId = report.optString("matchId")
+        val match = state.getJSONObject("publicMatches").optJSONObject(matchId)
+            ?: return@synchronized JSONObject().put("error", "match_not_found")
+        report.put("reviewed", true).put("decision", "rejected").put("rejectionReason", reason)
+            .put("reviewedAt", System.currentTimeMillis())
+        match.put("reviewPending", false).put("settled", true).put("reportRejected", true)
+            .put("finishedAt", System.currentTimeMillis()).put("lastActivityAt", System.currentTimeMillis())
+        match.optJSONObject("gameState")?.put("reportRejected", true)?.put("reviewed", false)
+        save()
+        JSONObject().put("success", true).put("reportId", reportId).put("reason", reason)
     }
 
     fun adminResolveNameFamilyReport(key: String, reportId: String, winnerInput: String, rewardInput: Int, countsInput: JSONObject = JSONObject()): JSONObject = synchronized(lock) {
