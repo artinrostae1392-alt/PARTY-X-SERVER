@@ -172,6 +172,16 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success",true).put("categories",JSONObject(categories.toString()))
     }
 
+    fun resetNameFamilyBuiltInWords(key: String, fieldInput: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val field = fieldInput.trim().take(24)
+        if (!state.getJSONObject("nameFamilyCategories").has(field) || builtInNameFamilyWords()[field] == null)
+            return@synchronized JSONObject().put("error", "invalid_category")
+        state.getJSONObject("nameFamilyCategories").getJSONObject(field).put("disabledBuiltInWords", JSONArray())
+        save()
+        JSONObject().put("success", true).put("categories", JSONObject(state.getJSONObject("nameFamilyCategories").toString()))
+    }
+
     fun updateNameFamilyBuiltInWord(key: String, fieldInput: String, wordInput: String, enabled: Boolean): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
         val field = fieldInput.trim().take(24)
