@@ -976,6 +976,53 @@ class PartyXBackend(private val root: File) {
         return JSONObject().put("items", items)
     }
 
+    /** Fixed, disclosed reward order; no random rolls and no duplicate inventory rewards. */
+    fun openChest(usernameInput: String, chestTypeInput: String): JSONObject = synchronized(lock) {
+        if (!featureEnabled("shopEnabled") || featureEnabled("maintenanceMode")) {
+            return@synchronized JSONObject().put("error", "feature_disabled")
+        }
+        val username = cleanName(usernameInput)
+        val chestType = chestTypeInput.trim().lowercase()
+        val config = when (chestType) {
+            "wood" -> Triple(10, 100, listOf("sticker_ghost", "drawing_canvas_sky", "drawing_brush_pink", "sticker_crown"))
+            "iron" -> Triple(25, 300, listOf("frame_gold", "profile_background_midnight", "sticker_rocket", "drawing_canvas_rose", "drawing_brush_cyan"))
+            "gold" -> Triple(50, 700, listOf("frame_royal", "frame_spectrum", "profile_background_galaxy", "badge_champion", "sticker_diamond"))
+            else -> return@synchronized JSONObject().put("error", "chest_not_found")
+        }
+        val (gemCost, coinReward, rewardPool) = config
+        val p = player(username)
+        if (p.optInt("gems") < gemCost) return@synchronized JSONObject().put("error", "not_enough_gems")
+        val inventory = p.optJSONArray("inventory") ?: JSONArray().also { p.put("inventory", it) }
+        val progress = p.optJSONObject("chestProgress") ?: JSONObject().also { p.put("chestProgress", it) }
+        val opened = progress.optInt(chestType, 0).coerceAtLeast(0)
+        val catalog = shop().getJSONArray("items")
+        val rewardId = (0 until rewardPool.size)
+            .map { rewardPool[(opened + it) % rewardPool.size] }
+            .firstOrNull { candidate ->
+                (0 until inventory.length()).none { inventory.optString(it) == candidate } &&
+                    (0 until catalog.length()).any { catalog.optJSONObject(it)?.optString("id") == candidate }
+            }
+        p.put("gems", p.optInt("gems") - gemCost)
+        progress.put(chestType, opened + 1)
+        recordWalletEvent(username, "gems", -gemCost, "chest_open", "بازکردن صندوق " + chestType)
+        p.put("coins", (p.optLong("coins") + coinReward).coerceAtMost(2000000000L).toInt())
+        recordWalletEvent(username, "coins", coinReward, "chest_reward", "جایزه سکه صندوق")
+        val reward = if (rewardId != null) {
+            inventory.put(rewardId)
+            val item = (0 until catalog.length()).mapNotNull { catalog.optJSONObject(it) }
+                .firstOrNull { it.optString("id") == rewardId }
+            recordWalletEvent(username, "item", 1, "chest_reward", "آیتم جدید صندوق: " + (item?.optString("name") ?: rewardId))
+            JSONObject().put("type", "item").put("id", rewardId)
+                .put("name", item?.optString("name") ?: rewardId).put("preview", item?.optString("preview") ?: "🎁")
+        } else {
+            JSONObject().put("type", "coins").put("coins", coinReward)
+        }
+        save()
+        JSONObject().put("success", true).put("chestType", chestType).put("gemsSpent", gemCost)
+            .put("coinsAwarded", coinReward).put("reward", reward).put("profile", JSONObject(p.toString()))
+            .put("nextOpening", opened + 2).put("sequenceIsFixed", true)
+    }
+
 
     private fun utcDayKey(now: Long = System.currentTimeMillis()): String =
         java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
