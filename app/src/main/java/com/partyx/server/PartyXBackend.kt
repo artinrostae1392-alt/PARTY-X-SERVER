@@ -26,6 +26,11 @@ class PartyXBackend(private val root: File) {
         root.mkdirs()
         if (!adminKeyFile.exists()) adminKeyFile.writeText(UUID.randomUUID().toString().replace("-", ""))
         state = if (stateFile.isFile) try { JSONObject(stateFile.readText()) } catch (_: Exception) { JSONObject() } else JSONObject()
+        if (!state.has("announcements")) state.put("announcements", JSONObject()
+            .put("enabled", false).put("title", "اطلاعیه PARTY X").put("message", "")
+            .put("buttonLabel", "متوجه شدم").put("game", "همه بازی‌ها")
+            .put("showOnGameEntry", true).put("updatedAt", System.currentTimeMillis())
+            .put("countdownEndsAt", 0L).put("countdownMessage", "سرور بازی به‌زودی خاموش می‌شود."))
         if (!state.has("players")) state.put("players", JSONObject())
         if (!state.has("shopPricing")) state.put("shopPricing", JSONObject())
         if (!state.has("dailyShopOffers")) state.put("dailyShopOffers", JSONObject())
@@ -91,6 +96,41 @@ class PartyXBackend(private val root: File) {
         val sessionKeys = savedSessions.keys()
         while (sessionKeys.hasNext()) { val key = sessionKeys.next(); sessions[key] = savedSessions.optString(key) }
         save()
+    }
+
+    fun publicAnnouncements(): JSONObject = synchronized(lock) {
+        val config = JSONObject(state.optJSONObject("announcements")?.toString() ?: "{}")
+        val endAt = config.optLong("countdownEndsAt", 0L)
+        val remaining = if (endAt > 0L) (endAt - System.currentTimeMillis()).coerceAtLeast(0L) else 0L
+        if (endAt > 0L && remaining == 0L) {
+            state.getJSONObject("gameConfig").put("maintenanceMode", true)
+            config.put("countdownEndsAt", 0L).put("countdownFinished", true)
+            state.getJSONObject("announcements").put("countdownEndsAt", 0L)
+            save()
+        }
+        config.put("remainingMs", remaining)
+            .put("countdownActive", endAt > 0L && remaining > 0L)
+            .put("countdownFinished", endAt > 0L && remaining == 0L)
+    }
+
+    fun adminUpdateAnnouncements(key: String, input: JSONObject): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val config = state.optJSONObject("announcements") ?: JSONObject().also { state.put("announcements", it) }
+        if (input.has("enabled")) config.put("enabled", input.optBoolean("enabled"))
+        if (input.has("title")) config.put("title", input.optString("title").trim().take(70))
+        if (input.has("message")) config.put("message", input.optString("message").trim().take(600))
+        if (input.has("buttonLabel")) config.put("buttonLabel", input.optString("buttonLabel").trim().take(28))
+        if (input.has("game")) config.put("game", input.optString("game").trim().take(40))
+        if (input.has("showOnGameEntry")) config.put("showOnGameEntry", input.optBoolean("showOnGameEntry"))
+        if (input.has("countdownMessage")) config.put("countdownMessage", input.optString("countdownMessage").trim().take(180))
+        if (input.has("countdownSeconds")) {
+            val seconds = input.optInt("countdownSeconds", 0).coerceIn(0, 86400)
+            config.put("countdownEndsAt", if (seconds == 0) 0L else System.currentTimeMillis() + seconds * 1000L)
+            if (seconds == 0) state.getJSONObject("gameConfig").put("maintenanceMode", false)
+        }
+        config.put("updatedAt", System.currentTimeMillis())
+        save()
+        publicAnnouncements().put("success", true)
     }
 
     fun gameConfig(): JSONObject = synchronized(lock) { JSONObject(state.getJSONObject("gameConfig").toString()) }
