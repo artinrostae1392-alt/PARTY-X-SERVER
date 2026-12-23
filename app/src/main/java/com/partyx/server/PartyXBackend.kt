@@ -2058,6 +2058,8 @@ class PartyXBackend(private val root: File) {
             val strokes = current.optJSONArray("strokes") ?: JSONArray().also { current.put("strokes", it) }
             strokes.put(JSONObject().put("color", action.optString("color", "#172554").take(9))
                 .put("width", action.optDouble("width", 5.0).coerceIn(1.0, 24.0)).put("points", JSONArray(points.toString())))
+            // A monotonic revision prevents delayed polling responses from replacing a newer canvas.
+            current.put("strokeRevision", current.optInt("strokeRevision", strokes.length() - 1) + 1)
             while (strokes.length() > 1200) strokes.remove(0)
         }
         if (game == "نقاشی و حدس" && action.optString("type") == "clear_drawing") {
