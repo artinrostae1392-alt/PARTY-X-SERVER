@@ -934,9 +934,14 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                         if(report.optBoolean("reviewed")) {
-                                            Text("بررسی نهایی ثبت شده • برنده: " + report.optString("finalWinner").ifBlank { "مساوی" },color=Color(0xFF69DDA4),fontSize=11.sp,fontWeight=FontWeight.Bold)
-                                            Text("تعداد درست: " + (report.optJSONObject("correctCounts")?.toString() ?: "{}"),color=Cream,fontSize=9.sp)
-                                            Text("سکه پرداخت‌شده: " + (report.optJSONObject("coinRewards")?.toString() ?: "{}"),color=Gold,fontSize=9.sp)
+                                            if(report.optString("decision")=="rejected") {
+                                                Text("گزارش رد شد؛ هیچ پاداشی پرداخت نشد.",color=Color(0xFFFF9A83),fontSize=11.sp,fontWeight=FontWeight.Bold)
+                                                Text("دلیل: " + report.optString("rejectionReason"),color=Cream,fontSize=10.sp)
+                                            } else {
+                                                Text("بررسی نهایی ثبت شده • برنده: " + report.optString("finalWinner").ifBlank { "مساوی" },color=Color(0xFF69DDA4),fontSize=11.sp,fontWeight=FontWeight.Bold)
+                                                Text("تعداد درست: " + (report.optJSONObject("correctCounts")?.toString() ?: "{}"),color=Cream,fontSize=9.sp)
+                                                Text("سکه پرداخت‌شده: " + (report.optJSONObject("coinRewards")?.toString() ?: "{}"),color=Gold,fontSize=9.sp)
+                                            }
                                         } else {
                                             var rejectReason by remember(report.optString("id")) { mutableStateOf("") }
                                             Button(onClick={
