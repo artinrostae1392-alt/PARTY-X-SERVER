@@ -962,7 +962,7 @@ class PartyXBackend(private val root: File) {
     }
     fun shop(): JSONObject {
         val items = JSONArray()
-        fun add(id: String, name: String, type: String, price: Int = 0, gemPrice: Int = 0, preview: String = "✨", category: String = "ویژه") {
+        fun add(id: String, name: String, type: String, price: Int = 0, gemPrice: Int = 0, preview: String = "✨", category: String = "ویژه", minLevel: Int = 1) {
             val pricing = state.optJSONObject("shopPricing")?.optJSONObject(id) ?: JSONObject()
             val legacyGemPrice = pricing.optInt("originalGemPrice", gemPrice).coerceAtLeast(0)
             val storedCoinPrice = pricing.optInt("originalPrice", price).coerceAtLeast(0)
@@ -982,17 +982,17 @@ class PartyXBackend(private val root: File) {
                 .put("originalPrice", basePrice).put("originalGemPrice", baseGemPrice)
                 .put("salePrice", salePrice).put("saleGemPrice", saleGemPrice)
                 .put("saleEnabled", saleEnabled && newValue < oldValue).put("promoText", promo)
-                .put("preview", preview).put("category", category))
+                .put("preview", preview).put("category", category).put("minLevel", minLevel.coerceIn(1, 1000)))
         }
-        add("frame_gold", "قاب طلایی افسانه‌ای", "profile_frame", price=750, preview="👑", category="قاب")
-        add("frame_neon", "قاب نئون سایبری", "profile_frame", price=1000, preview="💠", category="قاب")
-        add("frame_royal", "قاب سلطنتی", "profile_frame", price=1750, preview="🏆", category="قاب")
+        add("frame_gold", "قاب طلایی افسانه‌ای", "profile_frame", price=750, preview="👑", category="قاب", minLevel=8)
+        add("frame_neon", "قاب نئون سایبری", "profile_frame", price=1000, preview="💠", category="قاب", minLevel=12)
+        add("frame_royal", "قاب سلطنتی", "profile_frame", price=1750, preview="🏆", category="قاب", minLevel=25)
         add("frame_spectrum", "قاب طیف رنگی", "profile_frame", price=1250, preview="🌈", category="قاب")
         add("badge_champion", "نشان قهرمان", "profile_badge", price=1250, preview="🏅", category="نشان")
         add("badge_veteran", "نشان بازیکن باسابقه", "profile_badge", price=650, preview="🎖️", category="نشان")
         add("profile_background_midnight", "پس‌زمینه نیمه‌شب", "profile_background", price=750, preview="🌌", category="پروفایل")
         add("profile_background_aurora", "پس‌زمینه شفق قطبی", "profile_background", price=1250, preview="🌠", category="پروفایل")
-        add("profile_background_galaxy", "پس‌زمینه کهکشانی", "profile_background", price=1750, preview="🪐", category="پروفایل")
+        add("profile_background_galaxy", "پس‌زمینه کهکشانی", "profile_background", price=1750, preview="🪐", category="پروفایل", minLevel=20)
         add("sticker_crown", "پک تاج و افتخار", "animated_sticker", price=180, preview="👑", category="ایموجی")
         add("sticker_dragon", "پک اژدهای آتشین", "animated_sticker", price=260, preview="🐉", category="ایموجی")
         add("sticker_rocket", "پک موشک فضایی", "animated_sticker", price=140, preview="🚀", category="ایموجی")
@@ -1008,9 +1008,9 @@ class PartyXBackend(private val root: File) {
         add("drawing_canvas_sunset", "بوم غروب", "drawing_canvas", price=500, preview="🌅", category="بوم نقاشی")
         add("drawing_canvas_rainbow", "بوم رنگین‌کمانی", "drawing_canvas", price=750, preview="🌈", category="بوم نقاشی")
         add("drawing_brush_pink", "گچ صورتی", "drawing_brush", price=120, preview="🩷", category="قلم نقاشی")
-        add("drawing_brush_cyan", "گچ نئونی", "drawing_brush", price=180, preview="💠", category="قلم نقاشی")
-        add("drawing_brush_gold", "گچ طلایی", "drawing_brush", price=300, preview="✨", category="قلم نقاشی")
-        add("drawing_brush_violet", "گچ بنفش", "drawing_brush", price=160, preview="💜", category="قلم نقاشی")
+        add("drawing_brush_cyan", "گچ نئونی", "drawing_brush", price=180, preview="💠", category="قلم نقاشی", minLevel=5)
+        add("drawing_brush_gold", "گچ طلایی", "drawing_brush", price=300, preview="✨", category="قلم نقاشی", minLevel=10)
+        add("drawing_brush_violet", "گچ بنفش", "drawing_brush", price=160, preview="💜", category="قلم نقاشی", minLevel=3)
         add("chat_bubble_gold", "حباب چت طلایی", "chat_cosmetic", price=750, preview="💬", category="چت")
         add("profile_aura", "هاله پروفایل", "profile_cosmetic", price=1500, preview="🌟", category="ویژه")
         return JSONObject().put("items", items)
@@ -1145,6 +1145,9 @@ class PartyXBackend(private val root: File) {
         }
         val item = selected ?: return@synchronized JSONObject().put("error", "shop_item_not_found")
         val p = player(username)
+        val requiredLevel = item.optInt("minLevel", 1).coerceAtLeast(1)
+        val playerLevel = p.optInt("level", 1).coerceAtLeast(1)
+        if (playerLevel < requiredLevel) return@synchronized JSONObject().put("error", "level_required").put("requiredLevel", requiredLevel).put("currentLevel", playerLevel)
         val inventory = p.optJSONArray("inventory") ?: JSONArray().also { p.put("inventory", it) }
         for (i in 0 until inventory.length()) if (inventory.optString(i) == itemId) {
             return@synchronized JSONObject().put("error", "already_owned")
