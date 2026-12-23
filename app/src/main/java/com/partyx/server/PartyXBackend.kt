@@ -1719,10 +1719,16 @@ class PartyXBackend(private val root: File) {
         var member = false
         for (i in 0 until players.length()) if (players.optString(i) == username) member = true
         if (!member) return@synchronized JSONObject().put("error", "not_match_player")
-        match.put("lastActivityAt", System.currentTimeMillis())
-        val playerSeen = match.optJSONObject("playerSeen") ?: JSONObject().also { match.put("playerSeen", it) }
         val now = System.currentTimeMillis()
-        playerSeen.put(username, now)
+        // Match state is polled frequently. Refresh presence timestamps at a bounded
+        // cadence so repeated read requests do not rewrite the same JSON fields on every tick.
+        if (now - match.optLong("lastActivityAt", 0L) >= 3000L) {
+            match.put("lastActivityAt", now)
+        }
+        val playerSeen = match.optJSONObject("playerSeen") ?: JSONObject().also { match.put("playerSeen", it) }
+        if (now - playerSeen.optLong(username, 0L) >= 3000L) {
+            playerSeen.put(username, now)
+        }
         val existingState = match.optJSONObject("gameState")
         val existingLeft = existingState?.optJSONObject("leftPlayers")
         if (existingState != null && existingState.optString("result").isBlank() && existingLeft != null) {
