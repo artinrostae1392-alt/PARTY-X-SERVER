@@ -935,7 +935,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                         if(report.optBoolean("reviewed")) {
                                             if(report.optString("decision")=="rejected") {
-                                                Text("گزارش رد شد؛ هیچ پاداشی پرداخت نشد.",color=Color(0xFFFF9A83),fontSize=11.sp,fontWeight=FontWeight.Bold)
+                                                Text("گزارش رد شد؛ امتیاز و سکه طبق تشخیص سیستم محاسبه شد.",color=Color(0xFFFF9A83),fontSize=11.sp,fontWeight=FontWeight.Bold)
                                                 Text("دلیل: " + report.optString("rejectionReason"),color=Cream,fontSize=10.sp)
                                             } else {
                                                 Text("بررسی نهایی ثبت شده • برنده: " + report.optString("finalWinner").ifBlank { "مساوی" },color=Color(0xFF69DDA4),fontSize=11.sp,fontWeight=FontWeight.Bold)
