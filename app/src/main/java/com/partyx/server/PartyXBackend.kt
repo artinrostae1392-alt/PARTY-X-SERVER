@@ -1091,7 +1091,6 @@ class PartyXBackend(private val root: File) {
             .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",700).put("label","۷۰۰ سکه"))
                 .put(JSONObject().put("type","item").put("itemId","drawing_brush_gold").put("label","گچ طلایی"))
                 .put(JSONObject().put("type","item").put("itemId","profile_background_galaxy").put("label","پس‌زمینه کهکشانی"))))
-    )
     fun chestStatus(usernameInput: String): JSONObject = synchronized(lock) {
         val p = player(usernameInput)
         val claims = p.optJSONObject("chestClaims") ?: JSONObject().also { p.put("chestClaims", it) }
