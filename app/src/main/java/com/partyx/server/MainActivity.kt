@@ -116,6 +116,14 @@ class MainActivity : ComponentActivity() {
     var rewardBlockMinutes by remember { mutableStateOf("60") }
     var rewardRows by remember { mutableStateOf(listOf<JSONObject>()) }
     var adminMessage by remember { mutableStateOf("") }
+    var announcementTitle by remember { mutableStateOf("اطلاعیه PARTY X") }
+    var announcementBody by remember { mutableStateOf("") }
+    var announcementGame by remember { mutableStateOf("همه بازی‌ها") }
+    var announcementEnabled by remember { mutableStateOf(false) }
+    var announcementOnEntry by remember { mutableStateOf(true) }
+    var shutdownSeconds by remember { mutableStateOf("10") }
+    var shutdownMessage by remember { mutableStateOf("سرور بازی به‌زودی خاموش می‌شود.") }
+    var announcementStatus by remember { mutableStateOf("") }
     var officialEndpointInput by remember { mutableStateOf("") }
     var officialEndpointRows by remember { mutableStateOf(listOf<String>()) }
     var httpServer by remember { mutableStateOf<UpdateHttpServer?>(null) }
@@ -215,6 +223,16 @@ class MainActivity : ComponentActivity() {
             if(manifestFile.isFile) try { forceUpdate=JSONObject(manifestFile.readText()).optBoolean("forceUpdate",false) } catch (_:Exception) { forceUpdate=false }
             val history=File(updateDir,"releases.json")
             publishedVersions=try { val arr=if(history.isFile) JSONArray(history.readText()) else JSONArray(); (0 until arr.length()).mapNotNull{arr.optJSONObject(it)}.reversed() } catch(_:Exception){ emptyList() }
+        }
+        if(page=="اطلاعیه‌ها" && running) {
+            val current = httpServer?.publicAnnouncements() ?: JSONObject()
+            announcementTitle = current.optString("title", "اطلاعیه PARTY X")
+            announcementBody = current.optString("message", "")
+            announcementGame = current.optString("game", "همه بازی‌ها")
+            announcementEnabled = current.optBoolean("enabled", false)
+            announcementOnEntry = current.optBoolean("showOnGameEntry", true)
+            shutdownMessage = current.optString("countdownMessage", "سرور بازی به‌زودی خاموش می‌شود.")
+            announcementStatus = if(current.optBoolean("countdownActive")) "شمارش معکوس در حال اجراست." else ""
         }
         if(page=="تنظیمات بازی" && running) {
             gameConfig=httpServer?.gameConfig() ?: JSONObject()
@@ -690,6 +708,60 @@ class MainActivity : ComponentActivity() {
                         }
 
                         if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=10.dp))
+                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
+                    }
+                }
+                "اطلاعیه‌ها" -> {
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("اطلاع‌رسانی به بازیکنان",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("پیام در زمان ورود به بازی نمایش داده می‌شود. برای خاموشی سرور نیز شمارش معکوس زنده برای همه بازیکنان ارسال می‌شود.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
+                        if(!running) Text("برای انتشار اطلاعیه، ابتدا سرور را روشن کن.",color=Color(0xFFFFC46B),fontSize=11.sp)
+                        OutlinedTextField(value=announcementTitle,onValueChange={announcementTitle=it.take(70)},label={Text("عنوان اطلاعیه")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(value=announcementBody,onValueChange={announcementBody=it.take(600)},label={Text("متن اطلاعیه")},minLines=3,maxLines=6,modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        OutlinedTextField(value=announcementGame,onValueChange={announcementGame=it.take(40)},label={Text("محدوده نمایش (همه بازی‌ها یا نام بازی)")},singleLine=true,modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth().padding(top=7.dp)) {
+                            Text("فعال بودن اطلاعیه",color=Cream,modifier=Modifier.weight(1f))
+                            Switch(checked=announcementEnabled,onCheckedChange={announcementEnabled=it})
+                        }
+                        Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()) {
+                            Text("نمایش هنگام ورود به بازی",color=Cream,modifier=Modifier.weight(1f))
+                            Switch(checked=announcementOnEntry,onCheckedChange={announcementOnEntry=it})
+                        }
+                        Button(onClick={
+                            val server=httpServer
+                            if(server==null || !running) announcementStatus="ابتدا سرور را روشن کن."
+                            else {
+                                val result=server.updateAnnouncements(server.adminKey(),JSONObject()
+                                    .put("enabled",announcementEnabled).put("title",announcementTitle)
+                                    .put("message",announcementBody).put("game",announcementGame)
+                                    .put("showOnGameEntry",announcementOnEntry))
+                                announcementStatus=if(result.optBoolean("success")) "اطلاعیه ذخیره و برای بازیکنان منتشر شد." else "ذخیره اطلاعیه ناموفق بود."
+                            }
+                        },enabled=running,modifier=Modifier.fillMaxWidth().padding(top=9.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ذخیره و انتشار اطلاعیه") }
+                        Divider(color=Gold.copy(alpha=.25f),modifier=Modifier.padding(vertical=16.dp))
+                        Text("شمارش معکوس خاموشی سرور",color=Gold,fontSize=18.sp,fontWeight=FontWeight.Black)
+                        Text("زمان را به ثانیه وارد کن؛ مثلاً ۱۰. پس از پایان شمارش، بازی‌ها وارد حالت تعمیرات می‌شوند. صفر یعنی لغو شمارش.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=5.dp,bottom=8.dp))
+                        OutlinedTextField(value=shutdownMessage,onValueChange={shutdownMessage=it.take(180)},label={Text("پیام خاموشی")},minLines=2,maxLines=3,modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(value=shutdownSeconds,onValueChange={shutdownSeconds=it.filter(Char::isDigit).take(5)},label={Text("چند ثانیه تا خاموشی؟ (۰ تا ۸۶۴۰۰)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                        Button(onClick={
+                            val seconds=shutdownSeconds.toIntOrNull()
+                            val server=httpServer
+                            if(server==null || !running) announcementStatus="ابتدا سرور را روشن کن."
+                            else if(seconds==null || seconds !in 1..86400) announcementStatus="زمان باید بین ۱ تا ۸۶۴۰۰ ثانیه باشد."
+                            else {
+                                val result=server.updateAnnouncements(server.adminKey(),JSONObject().put("countdownSeconds",seconds).put("countdownMessage",shutdownMessage))
+                                announcementStatus=if(result.optBoolean("success")) "شمارش معکوس برای همه بازیکنان فعال شد." else "شروع شمارش معکوس ناموفق بود."
+                            }
+                        },enabled=running,modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("شروع شمارش معکوس") }
+                        OutlinedButton(onClick={
+                            val server=httpServer
+                            if(server==null || !running) announcementStatus="ابتدا سرور را روشن کن."
+                            else {
+                                val result=server.updateAnnouncements(server.adminKey(),JSONObject().put("countdownSeconds",0))
+                                announcementStatus=if(result.optBoolean("success")) "شمارش معکوس لغو شد." else "لغو شمارش ناموفق بود."
+                            }
+                        },modifier=Modifier.fillMaxWidth().padding(top=6.dp)) { Text("لغو شمارش / پایان تعمیرات",color=Gold) }
+                        if(announcementStatus.isNotBlank()) Text(announcementStatus,color=Gold,fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
@@ -1614,6 +1686,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Tune,"تنظیمات بازی",Color(0xFFB9A1E8)){page="تنظیمات بازی"}
+                                ServerTile(Icons.Default.Campaign,"اطلاعیه‌ها",Color(0xFFFFC857)){page="اطلاعیه‌ها"}
                                 ServerTile(Icons.Default.Chat,"پشتیبانی رسمی",Color(0xFF72B8D8)){page="پشتیبانی رسمی"}
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
