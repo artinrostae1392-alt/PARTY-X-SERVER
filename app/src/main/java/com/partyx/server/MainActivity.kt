@@ -875,7 +875,7 @@ class MainActivity : ComponentActivity() {
                             val id=categoryKeys.next()
                             val item=categories.optJSONObject(id) ?: continue
                             Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Panel,RoundedCornerShape(12.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) { Text(item.optString("title",id),color=Cream,fontWeight=FontWeight.Bold); Text(id,color=MutedColor,fontSize=9.sp) }
+                                Column(Modifier.weight(1f)) { Text(item.optString("title",id),color=Cream,fontWeight=FontWeight.Bold) }
                                 Switch(checked=item.optBoolean("enabled"),onCheckedChange={v -> val res=httpServer?.updateNameFamilyCategory(httpServer!!.adminKey(),id,item.optString("title",id),v); if(res?.optBoolean("success")==true) nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories")); adminMessage=if(res?.optBoolean("success")==true) "موضوع ذخیره شد." else "خطا در ذخیره." })
                                 if(id !in setOf("name","surname","city","country","food","animal")) IconButton(onClick={
                                     val res=httpServer?.removeNameFamilyCategory(httpServer!!.adminKey(),id)
@@ -889,12 +889,23 @@ class MainActivity : ComponentActivity() {
                         Text("کد موضوع به‌صورت خودکار ساخته می‌شود و بازیکنان آن را نمی‌بینند.",color=MutedColor,fontSize=10.sp)
                         Button(onClick={ val categoryId="topic" + System.currentTimeMillis().toString().takeLast(8); val res=httpServer?.updateNameFamilyCategory(httpServer!!.adminKey(),categoryId,nameFamilyCategoryTitle,true); if(res?.optBoolean("success")==true) { nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories")); nameFamilyCategoryId=""; nameFamilyCategoryTitle=""; adminMessage="موضوع اضافه شد." } else adminMessage="افزودن ناموفق بود." },enabled=nameFamilyCategoryTitle.isNotBlank(),modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("افزودن موضوع")}
                         Text("افزودن جواب‌های پذیرفته‌شده",color=Gold,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=14.dp))
-                        Text("اگر ربات یک جواب درست را نمی‌شناسد، آن را اینجا اضافه کن.",color=MutedColor,fontSize=10.sp)
-                        OutlinedTextField(value=nameFamilyWordField,onValueChange={nameFamilyWordField=it.take(24)},label={Text("کد موضوع؛ مثل city")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        Text("اگر ربات یک جواب درست را نمی‌شناسد، موضوعش را انتخاب کن و جواب را اضافه کن.",color=MutedColor,fontSize=10.sp)
+                        Text("موضوع را انتخاب کن",color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=6.dp))
+                        Column(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(12.dp)).padding(6.dp)) {
+                            val wordCategoryKeys = categories.keys()
+                            while(wordCategoryKeys.hasNext()) {
+                                val wordCategoryId = wordCategoryKeys.next()
+                                val wordCategory = categories.optJSONObject(wordCategoryId) ?: continue
+                                TextButton(onClick={ nameFamilyWordField=wordCategoryId },modifier=Modifier.fillMaxWidth()) {
+                                    Text((if(nameFamilyWordField==wordCategoryId) "✓ " else "") + wordCategory.optString("title",wordCategoryId),
+                                        color=if(nameFamilyWordField==wordCategoryId) Gold else Cream)
+                                }
+                            }
+                        }
                         OutlinedTextField(value=nameFamilyWord,onValueChange={nameFamilyWord=it.take(80)},label={Text("جواب درست")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            Button(onClick={ val res=httpServer?.updateNameFamilyWord(httpServer!!.adminKey(),nameFamilyWordField,nameFamilyWord,false); if(res?.optBoolean("success")==true) { nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("dictionary",res.optJSONObject("dictionary")); nameFamilyWord=""; adminMessage="واژه اضافه شد." } else adminMessage="افزودن واژه ناموفق بود." },enabled=nameFamilyWord.isNotBlank(),modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("افزودن واژه")}
-                            OutlinedButton(onClick={ val res=httpServer?.updateNameFamilyWord(httpServer!!.adminKey(),nameFamilyWordField,nameFamilyWord,true); if(res?.optBoolean("success")==true) { nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("dictionary",res.optJSONObject("dictionary")); nameFamilyWord=""; adminMessage="واژه حذف شد." } else adminMessage="حذف واژه ناموفق بود." },enabled=nameFamilyWord.isNotBlank(),modifier=Modifier.weight(1f)){Text("حذف واژه",color=Gold)}
+                            Button(onClick={ val res=httpServer?.updateNameFamilyWord(httpServer!!.adminKey(),nameFamilyWordField,nameFamilyWord,false); if(res?.optBoolean("success")==true) { nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("dictionary",res.optJSONObject("dictionary")); nameFamilyWord=""; adminMessage="واژه اضافه شد." } else adminMessage="افزودن واژه ناموفق بود." },enabled=nameFamilyWordField.isNotBlank() && nameFamilyWord.isNotBlank(),modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("افزودن جواب")}
+                            OutlinedButton(onClick={ val res=httpServer?.updateNameFamilyWord(httpServer!!.adminKey(),nameFamilyWordField,nameFamilyWord,true); if(res?.optBoolean("success")==true) { nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("dictionary",res.optJSONObject("dictionary")); nameFamilyWord=""; adminMessage="واژه حذف شد." } else adminMessage="حذف واژه ناموفق بود." },enabled=nameFamilyWord.isNotBlank(),modifier=Modifier.weight(1f)){Text("حذف جواب",color=Gold)}
                         }
 
                         if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp)
