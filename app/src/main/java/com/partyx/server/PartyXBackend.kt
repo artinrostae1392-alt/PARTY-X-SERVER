@@ -1616,6 +1616,13 @@ class PartyXBackend(private val root: File) {
                 save()
             }
         }
+        if (match.optString("game") == "نقاشی و حدس" && gameState.optString("result").isBlank() && !gameState.has("choiceWords")) {
+            val prompt = gameState.optString("word").ifBlank { DrawingGuessWords.all.random().also { gameState.put("word", it) } }
+            gameState.put("choiceWords", drawingChoices(prompt))
+            gameState.put("guesses", JSONObject())
+            gameState.put("correctGuessers", JSONArray())
+            save()
+        }
         if (match.optString("game") == "نقاشی و حدس" && gameState.optString("result").isBlank()) {
             val seconds = gameState.optInt("turnDurationSeconds", 60).coerceIn(15, 120)
             if (now - gameState.optLong("turnStartedAt", now) >= seconds * 1000L) {
