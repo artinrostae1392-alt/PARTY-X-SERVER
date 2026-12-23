@@ -198,6 +198,7 @@ class MainActivity : ComponentActivity() {
     var nameFamilyTurnSeconds by remember { mutableIntStateOf(35) }
     var nameFamilyWordField by remember { mutableStateOf("name") }
     var nameFamilyWord by remember { mutableStateOf("") }
+    var nameFamilyBulkWords by remember { mutableStateOf("") }
     var nameFamilySuggestions by remember { mutableStateOf(listOf<String>()) }
     var nameFamilySuggestionLoading by remember { mutableStateOf(false) }
     var nameFamilySuggestionMessage by remember { mutableStateOf("") }
@@ -1034,6 +1035,35 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         OutlinedTextField(value=nameFamilyWord,onValueChange={nameFamilyWord=it.take(80)},label={Text("جواب درست")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        Text("مدیریت گروهی واژه‌ها",color=Gold,fontWeight=FontWeight.Bold,fontSize=12.sp,modifier=Modifier.padding(top=12.dp))
+                        Text("چند واژه را با خط جدید یا ویرگول جدا کن؛ حداکثر ۱۰۰ واژه در هر عملیات.",color=MutedColor,fontSize=10.sp)
+                        OutlinedTextField(value=nameFamilyBulkWords,onValueChange={nameFamilyBulkWords=it.take(8000)},label={Text("فهرست واژه‌ها")},placeholder={Text("مثلاً: آرمان، آریا، آیدا")},modifier=Modifier.fillMaxWidth(),minLines=3,maxLines=5)
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.fillMaxWidth()) {
+                            Button(onClick={
+                                val words=nameFamilyBulkWords.split(Regex("[\\n،,;]+")).map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.take(100)
+                                var latest=nameFamilyConfig
+                                var completed=0
+                                words.forEach { word ->
+                                    val res=httpServer?.updateNameFamilyWord(httpServer!!.adminKey(),nameFamilyWordField,word,false)
+                                    if(res?.optBoolean("success")==true) { latest=JSONObject(latest.toString()).put("dictionary",res.optJSONObject("dictionary")); completed++ }
+                                }
+                                nameFamilyConfig=latest
+                                nameFamilyBulkWords=""
+                                adminMessage="$completed واژه از ${words.size} واژه اضافه شد."
+                            },enabled=nameFamilyBulkWords.isNotBlank() && nameFamilyWordField.isNotBlank(),modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("افزودن همه")}
+                            OutlinedButton(onClick={
+                                val words=nameFamilyBulkWords.split(Regex("[\\n،,;]+")).map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.take(100)
+                                var latest=nameFamilyConfig
+                                var completed=0
+                                words.forEach { word ->
+                                    val res=httpServer?.updateNameFamilyWord(httpServer!!.adminKey(),nameFamilyWordField,word,true)
+                                    if(res?.optBoolean("success")==true) { latest=JSONObject(latest.toString()).put("dictionary",res.optJSONObject("dictionary")); completed++ }
+                                }
+                                nameFamilyConfig=latest
+                                nameFamilyBulkWords=""
+                                adminMessage="$completed واژه از ${words.size} واژه از فهرست اختصاصی حذف شد."
+                            },enabled=nameFamilyBulkWords.isNotBlank() && nameFamilyWordField.isNotBlank(),modifier=Modifier.weight(1f)){Text("حذف همه",color=Gold)}
+                        }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             Button(onClick={ val res=httpServer?.updateNameFamilyWord(httpServer!!.adminKey(),nameFamilyWordField,nameFamilyWord,false); if(res?.optBoolean("success")==true) { nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("dictionary",res.optJSONObject("dictionary")); nameFamilyWord=""; adminMessage="واژه اضافه شد." } else adminMessage="افزودن واژه ناموفق بود." },enabled=nameFamilyWordField.isNotBlank() && nameFamilyWord.isNotBlank(),modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("افزودن جواب")}
                             OutlinedButton(onClick={ val res=httpServer?.updateNameFamilyWord(httpServer!!.adminKey(),nameFamilyWordField,nameFamilyWord,true); if(res?.optBoolean("success")==true) { nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("dictionary",res.optJSONObject("dictionary")); nameFamilyWord=""; adminMessage="واژه حذف شد." } else adminMessage="حذف واژه ناموفق بود." },enabled=nameFamilyWord.isNotBlank(),modifier=Modifier.weight(1f)){Text("حذف جواب",color=Gold)}
