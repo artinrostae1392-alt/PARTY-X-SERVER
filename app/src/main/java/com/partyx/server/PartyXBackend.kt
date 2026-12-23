@@ -1427,6 +1427,15 @@ class PartyXBackend(private val root: File) {
     }
 
 
+    private fun drawingChoices(answer: String): JSONArray {
+        val sameCategory = DrawingGuessWords.all.filter {
+            it != answer && DrawingGuessWords.category(it) == DrawingGuessWords.category(answer)
+        }
+        val pool = (if (sameCategory.size >= 9) sameCategory else DrawingGuessWords.all.filter { it != answer })
+        val decoys = pool.distinct().shuffled().take(9)
+        return JSONArray((decoys + answer).shuffled())
+    }
+
     private fun advanceDrawingTurn(current: JSONObject, players: JSONArray) {
         current.put("lastTurnGuessers", JSONArray(current.optJSONArray("correctGuessers")?.toString() ?: "[]"))
 
@@ -1439,6 +1448,7 @@ class PartyXBackend(private val root: File) {
         val nextDrawer = order.optString(nextIndex)
         val prompt = DrawingGuessWords.all.random()
         current.put("drawerIndex", nextIndex).put("drawer", nextDrawer).put("word", prompt)
+            .put("choiceWords", drawingChoices(prompt))
             .put("categoryHint", DrawingGuessWords.category(prompt))
             .put("guesses", JSONObject()).put("correctGuessers", JSONArray())
             .put("strokes", JSONArray()).put("reported", false).put("awarded", JSONArray())
@@ -1488,6 +1498,7 @@ class PartyXBackend(private val root: File) {
                 val prompt = DrawingGuessWords.all.random()
                 fresh.put("drawerOrder", JSONArray(order)).put("drawerIndex", 0)
                     .put("drawer", order.first()).put("word", prompt)
+                    .put("choiceWords", drawingChoices(prompt))
                     .put("guesses", JSONObject()).put("correctGuessers", JSONArray())
                     .put("strokes", JSONArray()).put("reported", false).put("awarded", JSONArray())
                     .put("turnsCompleted", 0).put("turnDurationSeconds", 60).put("turnStartedAt", System.currentTimeMillis())
@@ -2060,28 +2071,40 @@ class PartyXBackend(private val root: File) {
             } else return@synchronized JSONObject().put("error", "unknown_action")
         }
         if (game == "نقاشی و حدس" && action.optString("type") == "submit_guess") {
+            return@synchronized JSONObject().put("error", "choice_required")
+        }
+        if (game == "نقاشی و حدس" && action.optString("type") == "choose_guess") {
             if (username == current.optString("drawer")) return@synchronized JSONObject().put("error", "drawer_cannot_guess")
             if (current.optString("result").isNotBlank()) return@synchronized JSONObject().put("error", "game_finished")
-            val guess = action.optString("text").trim().take(80)
-            if (guess.isBlank()) return@synchronized JSONObject().put("error", "empty_guess")
             val guesses = current.optJSONObject("guesses") ?: JSONObject().also { current.put("guesses", it) }
-            guesses.put(username, guess)
-            val correct = normalizePersianAnswer(guess) == normalizePersianAnswer(current.optString("word"))
-            val correctPlayers = current.optJSONArray("correctGuessers") ?: JSONArray().also { current.put("correctGuessers", it) }
-            if (correct && (0 until correctPlayers.length()).none { correctPlayers.optString(it) == username }) {
+            if (guesses.has(username)) return@synchronized JSONObject().put("error", "already_guessed")
+            val choices = current.optJSONArray("choiceWords") ?: return@synchronized JSONObject().put("error", "choices_missing")
+            val selectedIndex = action.optInt("index", -1)
+            if (selectedIndex !in 0 until choices.length()) return@synchronized JSONObject().put("error", "invalid_choice")
+            val selectedWord = choices.optString(selectedIndex)
+            val correct = normalizePersianAnswer(selectedWord) == normalizePersianAnswer(current.optString("word"))
+            guesses.put(username, selectedIndex)
+            var rank = 0
+            var coins = 0
+            var trophies = 0
+            if (correct) {
+                val correctPlayers = current.optJSONArray("correctGuessers") ?: JSONArray().also { current.put("correctGuessers", it) }
                 correctPlayers.put(username)
-                val rank = correctPlayers.length()
-                val coins = listOf(30, 20, 15, 10).getOrElse(rank - 1) { 5 }
-                val trophies = listOf(10, 7, 5, 3).getOrElse(rank - 1) { 2 }
+                rank = correctPlayers.length()
+                coins = listOf(30, 20, 15, 10).getOrElse(rank - 1) { 5 }
+                trophies = listOf(10, 7, 5, 3).getOrElse(rank - 1) { 2 }
                 val stats = player(username)
                 stats.put("coins", stats.optInt("coins") + coins)
                 stats.put("trophies", stats.optInt("trophies") + trophies)
                 val awarded = current.optJSONArray("awarded") ?: JSONArray().also { current.put("awarded", it) }
                 awarded.put(username)
                 current.put("lastGuessReward", JSONObject().put("username", username).put("rank", rank).put("coins", coins).put("trophies", trophies))
-                if (correctPlayers.length() >= players.length() - 1) advanceDrawingTurn(current, players)
             }
+            val guesserCount = (0 until players.length()).count { players.optString(it) != current.optString("drawer") }
+            if (guesses.length() >= guesserCount) advanceDrawingTurn(current, players)
             save()
+            return@synchronized JSONObject().put("success", true).put("correct", correct)
+                .put("rank", rank).put("coins", coins).put("trophies", trophies)
         }
         if (game == "نقاشی و حدس" && action.optString("type") == "set_canvas") {
             if (username != current.optString("drawer")) return@synchronized JSONObject().put("error", "only_drawer_can_draw")
