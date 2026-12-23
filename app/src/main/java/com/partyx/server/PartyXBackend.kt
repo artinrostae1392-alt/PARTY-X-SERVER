@@ -1081,13 +1081,13 @@ class PartyXBackend(private val root: File) {
             .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",100).put("label","۱۰۰ سکه"))
                 .put(JSONObject().put("type","coins").put("amount",150).put("label","۱۵۰ سکه"))
                 .put(JSONObject().put("type","item").put("itemId","drawing_brush_pink").put("label","گچ صورتی"))),
-        JSONObject().put("id","chest_silver").put("name","صندوق نقره‌ای").put("preview","🥈").put("requiredLevel",10)
-            .put("description","جایزه بازیکنان پرتلاش؛ دریافت پس از رسیدن به لول ۱۰.")
+        JSONObject().put("id","chest_silver").put("name","صندوق نقره‌ای").put("preview","🥈").put("requiredLevel",3)
+            .put("description","جایزه نقره‌ای؛ از لول ۳ برای همه بازیکنان قابل دریافت است.")
             .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",300).put("label","۳۰۰ سکه"))
                 .put(JSONObject().put("type","item").put("itemId","drawing_brush_cyan").put("label","گچ نئونی"))
                 .put(JSONObject().put("type","item").put("itemId","frame_gold").put("label","قاب طلایی"))),
-        JSONObject().put("id","chest_gold").put("name","صندوق طلایی").put("preview","🏆").put("requiredLevel",20)
-            .put("description","جایزه ویژه بازیکنان باتجربه؛ دریافت پس از رسیدن به لول ۲۰.")
+        JSONObject().put("id","chest_gold").put("name","صندوق طلایی").put("preview","🏆").put("requiredLevel",3)
+            .put("description","جایزه طلایی ویژه؛ از لول ۳ برای همه بازیکنان قابل دریافت است.")
             .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",700).put("label","۷۰۰ سکه"))
                 .put(JSONObject().put("type","item").put("itemId","drawing_brush_gold").put("label","گچ طلایی"))
                 .put(JSONObject().put("type","item").put("itemId","profile_background_galaxy").put("label","پس‌زمینه کهکشانی"))))
