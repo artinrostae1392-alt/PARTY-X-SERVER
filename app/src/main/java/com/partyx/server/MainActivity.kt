@@ -911,7 +911,7 @@ class MainActivity : ComponentActivity() {
                             val item=categories.optJSONObject(id) ?: continue
                             Row(Modifier.fillMaxWidth().padding(vertical=4.dp).background(Panel,RoundedCornerShape(12.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) { Text(item.optString("title",id),color=Cream,fontWeight=FontWeight.Bold) }
-                                Switch(checked=item.optBoolean("enabled"),onCheckedChange={v -> val res=httpServer?.updateNameFamilyCategory(httpServer!!.adminKey(),id,item.optString("title",id),v); if(res?.optBoolean("success")==true) nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories")); adminMessage=if(res?.optBoolean("success")==true) "موضوع ذخیره شد." else "خطا در ذخیره." })
+                                Switch(checked=item.optBoolean("enabled"),onCheckedChange={v -> val res=httpServer?.updateNameFamilyCategory(httpServer!!.adminKey(),id,item.optString("title",id),v,item.optBoolean("builtInEnabled",true)); if(res?.optBoolean("success")==true) nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories")); adminMessage=if(res?.optBoolean("success")==true) "وضعیت موضوع ذخیره شد." else "خطا در ذخیره." })
                                 if(id !in setOf("name","surname","city","country","food","animal")) IconButton(onClick={
                                     val res=httpServer?.removeNameFamilyCategory(httpServer!!.adminKey(),id)
                                     if(res?.optBoolean("success")==true) nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories"))
@@ -937,7 +937,46 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        val selectedTopicTitle = categories.optJSONObject(nameFamilyWordField)?.optString("title", nameFamilyWordField) ?: nameFamilyWordField
+                        val selectedTopic = categories.optJSONObject(nameFamilyWordField) ?: JSONObject()
+                        val selectedTopicTitle = selectedTopic.optString("title", nameFamilyWordField)
+                        val builtInDictionary = nameFamilyConfig.optJSONObject("builtInDictionary") ?: JSONObject()
+                        val builtInWords = builtInDictionary.optJSONArray(nameFamilyWordField) ?: JSONArray()
+                        val customWords = nameFamilyConfig.optJSONObject("dictionary")?.optJSONArray(nameFamilyWordField) ?: JSONArray()
+                        Row(Modifier.fillMaxWidth().padding(top=8.dp).background(Panel,RoundedCornerShape(12.dp)).padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("واژه‌نامهٔ پیش‌فرض «$selectedTopicTitle»",color=Cream,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                                Text(builtInWords.length().toString()+" واژهٔ داخلی",color=MutedColor,fontSize=10.sp)
+                            }
+                            Switch(checked=selectedTopic.optBoolean("builtInEnabled",true),onCheckedChange={v ->
+                                val res=httpServer?.updateNameFamilyCategory(httpServer!!.adminKey(),nameFamilyWordField,selectedTopicTitle,selectedTopic.optBoolean("enabled",false),v)
+                                if(res?.optBoolean("success")==true) nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("categories",res.optJSONObject("categories"))
+                                adminMessage=if(res?.optBoolean("success")==true) "واژه‌نامهٔ پیش‌فرض به‌روزرسانی شد." else "ذخیره تنظیم انجام نشد."
+                            })
+                        }
+                        if(builtInWords.length()>0) {
+                            Text("فهرست واژه‌های داخلی ("+builtInWords.length()+")",color=Gold,fontWeight=FontWeight.Bold,fontSize=11.sp,modifier=Modifier.padding(top=6.dp))
+                            Column(Modifier.fillMaxWidth().heightIn(max=180.dp).verticalScroll(rememberScrollState()).background(Panel,RoundedCornerShape(10.dp)).padding(8.dp)) {
+                                Text((0 until builtInWords.length()).joinToString("، ") { builtInWords.optString(it) },color=Cream,fontSize=10.sp)
+                            }
+                        } else {
+                            Text("این موضوع واژهٔ پیش‌فرض ندارد؛ واژه‌های موردنظر را در فهرست اختصاصی اضافه کن.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=6.dp))
+                        }
+                        Text("واژه‌های اختصاصی مدیر ("+customWords.length()+")",color=Gold,fontWeight=FontWeight.Bold,fontSize=11.sp,modifier=Modifier.padding(top=8.dp))
+                        if(customWords.length()>0) {
+                            Column(Modifier.fillMaxWidth().heightIn(max=220.dp).verticalScroll(rememberScrollState()).background(Panel,RoundedCornerShape(10.dp)).padding(6.dp)) {
+                                for(wordIndex in 0 until customWords.length()) {
+                                    val savedWord=customWords.optString(wordIndex)
+                                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                        Text(savedWord,color=Cream,fontSize=11.sp,modifier=Modifier.weight(1f))
+                                        IconButton(onClick={
+                                            val res=httpServer?.updateNameFamilyWord(httpServer!!.adminKey(),nameFamilyWordField,savedWord,true)
+                                            if(res?.optBoolean("success")==true) nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("dictionary",res.optJSONObject("dictionary"))
+                                            adminMessage=if(res?.optBoolean("success")==true) "واژه حذف شد." else "حذف واژه ناموفق بود."
+                                        }) { Icon(Icons.Default.Delete,null,tint=Color(0xFFFF8B78)) }
+                                    }
+                                }
+                            }
+                        }
                         OutlinedButton(
                             onClick = {
                                 nameFamilySuggestionScope.launch {
