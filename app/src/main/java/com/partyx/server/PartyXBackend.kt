@@ -1356,10 +1356,10 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true).put("reward", rewardResult).put("chest", chest).put("profile", JSONObject(p.toString()))
     }
 
-    private const val BATTLE_PASS_DAY_MS = 86_400_000L
-    private const val BATTLE_PASS_LENGTH_DAYS = 30
-    private const val BATTLE_PASS_MISSIONS_PER_TIER = 3
-    private const val BATTLE_PASS_TIERS = 30
+    private val BATTLE_PASS_DAY_MS = 86_400_000L
+    private val BATTLE_PASS_LENGTH_DAYS = 30
+    private val BATTLE_PASS_MISSIONS_PER_TIER = 3
+    private val BATTLE_PASS_TIERS = 30
 
     private fun battlePassSeasonStart(): Long {
         val now = System.currentTimeMillis()
