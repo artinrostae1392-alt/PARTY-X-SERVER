@@ -648,7 +648,15 @@ class PartyXBackend(private val root: File) {
         presence.put(username, now)
         // Avoid rewriting the entire JSON database on every client heartbeat.
         if (previous == 0L || now - previous >= 30_000L) save()
+        var onlineUsers = 0
+        val activeKeys = presence.keys()
+        while (activeKeys.hasNext()) {
+            val activeUser = activeKeys.next()
+            if (now - presence.optLong(activeUser, 0L) <= 90_000L) onlineUsers++
+        }
         JSONObject().put("success", true).put("serverTime", now)
+            .put("onlineUsers", onlineUsers)
+            .put("registeredUsers", state.getJSONObject("accounts").length())
     }
 
     fun adminPlayers(): JSONObject = synchronized(lock) {
