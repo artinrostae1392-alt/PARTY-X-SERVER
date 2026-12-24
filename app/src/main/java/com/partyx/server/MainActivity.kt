@@ -177,15 +177,24 @@ class MainActivity : ComponentActivity() {
     var giftTarget by remember { mutableStateOf("") }
     var giftCoins by remember { mutableStateOf("100") }
     var giftItem by remember { mutableStateOf("frame_gold") }
-    var shopAdminRows by remember { mutableStateOf(listOf<JSONObject>()) }
-    var dailyFreeStock by remember { mutableStateOf("0") }
-    var dailyFreeHours by remember { mutableStateOf("24") }
-    var dailyOfferRows by remember { mutableStateOf(listOf<JSONObject>()) }
-    var shopAdminItemId by remember { mutableStateOf("") }
-    var shopAdminOriginal by remember { mutableStateOf("") }
-    var shopAdminSale by remember { mutableStateOf("") }
-    var shopAdminSaleEnabled by remember { mutableStateOf(true) }
-    var shopAdminMenu by remember { mutableStateOf(false) }
+    val shopAdminRowsState = remember { mutableStateOf(listOf<JSONObject>()) }
+    var shopAdminRows by shopAdminRowsState
+    val dailyFreeStockState = remember { mutableStateOf("0") }
+    var dailyFreeStock by dailyFreeStockState
+    val dailyFreeHoursState = remember { mutableStateOf("24") }
+    var dailyFreeHours by dailyFreeHoursState
+    val dailyOfferRowsState = remember { mutableStateOf(listOf<JSONObject>()) }
+    var dailyOfferRows by dailyOfferRowsState
+    val shopAdminItemIdState = remember { mutableStateOf("") }
+    var shopAdminItemId by shopAdminItemIdState
+    val shopAdminOriginalState = remember { mutableStateOf("") }
+    var shopAdminOriginal by shopAdminOriginalState
+    val shopAdminSaleState = remember { mutableStateOf("") }
+    var shopAdminSale by shopAdminSaleState
+    val shopAdminSaleEnabledState = remember { mutableStateOf(true) }
+    var shopAdminSaleEnabled by shopAdminSaleEnabledState
+    val shopAdminMenuState = remember { mutableStateOf(false) }
+    var shopAdminMenu by shopAdminMenuState
     var giftMenuExpanded by remember { mutableStateOf(false) }
     var giftMode by remember { mutableStateOf("coins") }
     var allPlayers by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -537,108 +546,12 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
-                "مدیریت فروشگاه" -> {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        Text("مدیریت قیمت و تخفیف فروشگاه",color=Gold,fontSize=21.sp,fontWeight=FontWeight.Black)
-                        Text("قیمت اصلی جدا ذخیره می‌شود؛ با حذف تخفیف، همان قیمت اصلی برمی‌گردد.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
-                        val selectedShopItem=shopAdminRows.firstOrNull { it.optString("id")==shopAdminItemId }
-                        Box(Modifier.fillMaxWidth()) {
-                            OutlinedButton(onClick={shopAdminMenu=true},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
-                                Text(selectedShopItem?.optString("name") ?: "انتخاب آیتم فروشگاه")
-                                Spacer(Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown,null)
-                            }
-                            DropdownMenu(expanded=shopAdminMenu,onDismissRequest={shopAdminMenu=false}) {
-                                shopAdminRows.forEach { item ->
-                                    DropdownMenuItem(text={Text(item.optString("name"))},onClick={
-                                        shopAdminItemId=item.optString("id")
-                                        val gem=item.optInt("originalGemPrice")>0
-                                        shopAdminOriginal=(if(gem)item.optInt("originalGemPrice") else item.optInt("originalPrice",item.optInt("price"))).toString()
-                                        shopAdminSale=(if(gem)item.optInt("saleGemPrice") else item.optInt("salePrice")).let { if(it>0) it.toString() else "" }
-                                        shopAdminSaleEnabled=item.optBoolean("saleEnabled",false)
-                                        shopAdminMenu=false
-                                    })
-                                }
-                            }
-                        }
-                        if(selectedShopItem!=null) {
-                            val gem=selectedShopItem.optInt("originalGemPrice")>0
-                            val currency=if(gem) "جم" else "سکه"
-                            val original=shopAdminOriginal.toIntOrNull() ?: 0
-                            val sale=shopAdminSale.toIntOrNull() ?: 0
-                            OutlinedTextField(value=shopAdminOriginal,onValueChange={shopAdminOriginal=it.filter(Char::isDigit).take(9)},label={Text("قیمت اصلی ($currency)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=10.dp))
-                            OutlinedTextField(value=shopAdminSale,onValueChange={shopAdminSale=it.filter(Char::isDigit).take(9)},label={Text("قیمت تخفیفی ($currency)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
-                            Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) { Text("فعال‌سازی تخفیف",color=Cream,fontWeight=FontWeight.Bold); Text("با خاموش‌کردن، قیمت اصلی برمی‌گردد.",color=MutedColor,fontSize=10.sp) }
-                                Switch(checked=shopAdminSaleEnabled,onCheckedChange={shopAdminSaleEnabled=it})
-                            }
-                            if(shopAdminSaleEnabled && original>sale && sale>0) {
-                                Surface(color=Color(0xFF3B2D18),shape=RoundedCornerShape(13.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.5f)),modifier=Modifier.fillMaxWidth().padding(top=8.dp)) {
-                                    Column(Modifier.padding(12.dp)) {
-                                        Text("پیش‌نمایش پیام تخفیف",color=Gold,fontWeight=FontWeight.Bold,fontSize=12.sp)
-                                        Text("تخفیف ویژه! قیمت ${selectedShopItem.optString("name")} از $original $currency به $sale $currency کاهش یافت!",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
-                                    }
-                                }
-                            }
-                            Button(onClick={
-                                val server=httpServer
-                                if(!running || server==null) adminMessage="ابتدا سرور را روشن کن."
-                                else if(original<=0 || (shopAdminSaleEnabled && (sale<=0 || sale>=original))) adminMessage="قیمت تخفیفی باید بیشتر از صفر و کمتر از قیمت اصلی باشد."
-                                else {
-                                    val result=server.updateShopPrice(server.adminKey(),shopAdminItemId,original,sale,shopAdminSaleEnabled)
-                                    if(result.optBoolean("success")) {
-                                        shopAdminRows=server.shopCatalog().optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: shopAdminRows
-                                        adminMessage=if(shopAdminSaleEnabled) "تخفیف ذخیره شد و در فروشگاه نمایش داده می‌شود." else "قیمت اصلی ذخیره شد."
-                                    } else adminMessage=if(result.optString("error")=="invalid_price") "قیمت‌ها معتبر نیستند." else "ذخیره قیمت ناموفق بود."
-                                }
-                            },modifier=Modifier.fillMaxWidth().padding(top=12.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ذخیره قیمت و اعمال تخفیف",fontWeight=FontWeight.Bold) }
-                            OutlinedButton(onClick={
-                                shopAdminSaleEnabled=false
-                                val server=httpServer
-                                if(!running || server==null) adminMessage="ابتدا سرور را روشن کن."
-                                else {
-                                    val result=server.updateShopPrice(server.adminKey(),shopAdminItemId,original,0,false)
-                                    if(result.optBoolean("success")) {
-                                        shopAdminRows=server.shopCatalog().optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: shopAdminRows
-                                        shopAdminSale=""
-                                        adminMessage="تخفیف حذف شد؛ قیمت اصلی برگشت."
-                                    } else adminMessage="بازگرداندن قیمت ناموفق بود."
-                                }
-                            },modifier=Modifier.fillMaxWidth().padding(top=7.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) { Text("حذف تخفیف و بازگرداندن قیمت اصلی") }
-                        }
-
-                        Divider(color=Gold.copy(alpha=.25f),modifier=Modifier.padding(vertical=16.dp))
-                        Text("آیتم رایگان روزانه",color=Gold,fontSize=18.sp,fontWeight=FontWeight.Black)
-                        Text("از فهرست بالا یک آیتم انتخاب کن. موجودی صفر یعنی نامحدود؛ هر بازیکن هر آیتم را روزی یک‌بار می‌تواند بگیرد.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=5.dp,bottom=8.dp))
-                        OutlinedTextField(value=dailyFreeStock,onValueChange={dailyFreeStock=it.filter(Char::isDigit).take(7)},label={Text("موجودی کل (۰ = نامحدود)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
-                        OutlinedTextField(value=dailyFreeHours,onValueChange={dailyFreeHours=it.filter(Char::isDigit).take(3)},label={Text("مدت فعال‌بودن به ساعت")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=7.dp))
-                        Button(onClick={
-                            val server=httpServer;val stock=dailyFreeStock.toIntOrNull();val hours=dailyFreeHours.toIntOrNull()
-                            if(!running||server==null)adminMessage="ابتدا سرور را روشن کن."
-                            else if(shopAdminItemId.isBlank()||stock==null||hours==null||hours !in 1..720||stock !in 0..100000)adminMessage="آیتم، موجودی یا مدت معتبر نیست."
-                            else{val result=server.setDailyFreeItem(server.adminKey(),shopAdminItemId,stock,hours)
-                                adminMessage=if(result.optBoolean("success"))"آیتم رایگان روزانه فعال شد." else "ثبت آیتم روزانه ناموفق بود: "+result.optString("error")
-                                dailyOfferRows=server.adminDailyOffers(server.adminKey()).optJSONArray("offers")?.let{a->(0 until a.length()).map{a.getJSONObject(it)}}?:dailyOfferRows}
-                        },modifier=Modifier.fillMaxWidth().padding(top=9.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("افزودن به آیتم‌های روزانه")}
-                        Text("آیتم‌های روزانه فعال",color=Cream,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(top=15.dp,bottom=5.dp))
-                        if(dailyOfferRows.isEmpty())Text("هنوز آیتم رایگان روزانه‌ای تنظیم نشده است.",color=MutedColor,fontSize=11.sp)
-                        dailyOfferRows.forEach{offer->
-                            Surface(color=Panel,shape=RoundedCornerShape(13.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.2f)),modifier=Modifier.fillMaxWidth().padding(vertical=3.dp)){
-                                Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically){
-                                    Column(Modifier.weight(1f)){
-                                        Text(offer.optString("id"),color=Cream,fontWeight=FontWeight.Bold,fontSize=11.sp)
-                                        Text("موجودی باقی‌مانده: "+offer.optInt("remaining")+" • پایان: "+java.text.SimpleDateFormat("MM/dd HH:mm",java.util.Locale.getDefault()).format(java.util.Date(offer.optLong("expiresAt"))),color=MutedColor,fontSize=9.sp)
-                                    }
-                                    IconButton(onClick={val result=httpServer?.removeDailyFreeItem(httpServer!!.adminKey(),offer.optString("id"))
-                                        if(result?.optBoolean("success")==true){dailyOfferRows=dailyOfferRows.filterNot{it.optString("id")==offer.optString("id")};adminMessage="آیتم رایگان از ویترین روزانه حذف شد."}
-                                    }){Icon(Icons.Default.Delete,null,tint=Color(0xFFFF8A80))}
-                                }
-                            }
-                        }
-
-                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=10.dp))
-                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
-                    }
-                }
+                "مدیریت فروشگاه" -> ShopManagementPage(
+                    shopAdminRowsState, dailyFreeStockState, dailyFreeHoursState, dailyOfferRowsState,
+                    shopAdminItemIdState, shopAdminOriginalState, shopAdminSaleState,
+                    shopAdminSaleEnabledState, shopAdminMenuState, adminMessageState,
+                    httpServer, running, { page = "خانه" }
+                )
                 "اطلاعیه‌ها" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Text("اطلاع‌رسانی به بازیکنان",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
@@ -2099,4 +2012,133 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+
+@Composable private fun ShopManagementPage(
+    shopAdminRowsState: androidx.compose.runtime.MutableState<List<JSONObject>>,
+    dailyFreeStockState: androidx.compose.runtime.MutableState<String>,
+    dailyFreeHoursState: androidx.compose.runtime.MutableState<String>,
+    dailyOfferRowsState: androidx.compose.runtime.MutableState<List<JSONObject>>,
+    shopAdminItemIdState: androidx.compose.runtime.MutableState<String>,
+    shopAdminOriginalState: androidx.compose.runtime.MutableState<String>,
+    shopAdminSaleState: androidx.compose.runtime.MutableState<String>,
+    shopAdminSaleEnabledState: androidx.compose.runtime.MutableState<Boolean>,
+    shopAdminMenuState: androidx.compose.runtime.MutableState<Boolean>,
+    adminMessageState: androidx.compose.runtime.MutableState<String>,
+    httpServer: UpdateHttpServer?,
+    running: Boolean,
+    onBack: () -> Unit
+) {
+    var shopAdminRows by shopAdminRowsState
+    var dailyFreeStock by dailyFreeStockState
+    var dailyFreeHours by dailyFreeHoursState
+    var dailyOfferRows by dailyOfferRowsState
+    var shopAdminItemId by shopAdminItemIdState
+    var shopAdminOriginal by shopAdminOriginalState
+    var shopAdminSale by shopAdminSaleState
+    var shopAdminSaleEnabled by shopAdminSaleEnabledState
+    var shopAdminMenu by shopAdminMenuState
+    var adminMessage by adminMessageState
+
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("مدیریت قیمت و تخفیف فروشگاه",color=Gold,fontSize=21.sp,fontWeight=FontWeight.Black)
+                        Text("قیمت اصلی جدا ذخیره می‌شود؛ با حذف تخفیف، همان قیمت اصلی برمی‌گردد.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
+                        val selectedShopItem=shopAdminRows.firstOrNull { it.optString("id")==shopAdminItemId }
+                        Box(Modifier.fillMaxWidth()) {
+                            OutlinedButton(onClick={shopAdminMenu=true},modifier=Modifier.fillMaxWidth(),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
+                                Text(selectedShopItem?.optString("name") ?: "انتخاب آیتم فروشگاه")
+                                Spacer(Modifier.weight(1f)); Icon(Icons.Default.ArrowDropDown,null)
+                            }
+                            DropdownMenu(expanded=shopAdminMenu,onDismissRequest={shopAdminMenu=false}) {
+                                shopAdminRows.forEach { item ->
+                                    DropdownMenuItem(text={Text(item.optString("name"))},onClick={
+                                        shopAdminItemId=item.optString("id")
+                                        val gem=item.optInt("originalGemPrice")>0
+                                        shopAdminOriginal=(if(gem)item.optInt("originalGemPrice") else item.optInt("originalPrice",item.optInt("price"))).toString()
+                                        shopAdminSale=(if(gem)item.optInt("saleGemPrice") else item.optInt("salePrice")).let { if(it>0) it.toString() else "" }
+                                        shopAdminSaleEnabled=item.optBoolean("saleEnabled",false)
+                                        shopAdminMenu=false
+                                    })
+                                }
+                            }
+                        }
+                        if(selectedShopItem!=null) {
+                            val gem=selectedShopItem.optInt("originalGemPrice")>0
+                            val currency=if(gem) "جم" else "سکه"
+                            val original=shopAdminOriginal.toIntOrNull() ?: 0
+                            val sale=shopAdminSale.toIntOrNull() ?: 0
+                            OutlinedTextField(value=shopAdminOriginal,onValueChange={shopAdminOriginal=it.filter(Char::isDigit).take(9)},label={Text("قیمت اصلی ($currency)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=10.dp))
+                            OutlinedTextField(value=shopAdminSale,onValueChange={shopAdminSale=it.filter(Char::isDigit).take(9)},label={Text("قیمت تخفیفی ($currency)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=8.dp))
+                            Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { Text("فعال‌سازی تخفیف",color=Cream,fontWeight=FontWeight.Bold); Text("با خاموش‌کردن، قیمت اصلی برمی‌گردد.",color=MutedColor,fontSize=10.sp) }
+                                Switch(checked=shopAdminSaleEnabled,onCheckedChange={shopAdminSaleEnabled=it})
+                            }
+                            if(shopAdminSaleEnabled && original>sale && sale>0) {
+                                Surface(color=Color(0xFF3B2D18),shape=RoundedCornerShape(13.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.5f)),modifier=Modifier.fillMaxWidth().padding(top=8.dp)) {
+                                    Column(Modifier.padding(12.dp)) {
+                                        Text("پیش‌نمایش پیام تخفیف",color=Gold,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                                        Text("تخفیف ویژه! قیمت ${selectedShopItem.optString("name")} از $original $currency به $sale $currency کاهش یافت!",color=Cream,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
+                                    }
+                                }
+                            }
+                            Button(onClick={
+                                val server=httpServer
+                                if(!running || server==null) adminMessage="ابتدا سرور را روشن کن."
+                                else if(original<=0 || (shopAdminSaleEnabled && (sale<=0 || sale>=original))) adminMessage="قیمت تخفیفی باید بیشتر از صفر و کمتر از قیمت اصلی باشد."
+                                else {
+                                    val result=server.updateShopPrice(server.adminKey(),shopAdminItemId,original,sale,shopAdminSaleEnabled)
+                                    if(result.optBoolean("success")) {
+                                        shopAdminRows=server.shopCatalog().optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: shopAdminRows
+                                        adminMessage=if(shopAdminSaleEnabled) "تخفیف ذخیره شد و در فروشگاه نمایش داده می‌شود." else "قیمت اصلی ذخیره شد."
+                                    } else adminMessage=if(result.optString("error")=="invalid_price") "قیمت‌ها معتبر نیستند." else "ذخیره قیمت ناموفق بود."
+                                }
+                            },modifier=Modifier.fillMaxWidth().padding(top=12.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ذخیره قیمت و اعمال تخفیف",fontWeight=FontWeight.Bold) }
+                            OutlinedButton(onClick={
+                                shopAdminSaleEnabled=false
+                                val server=httpServer
+                                if(!running || server==null) adminMessage="ابتدا سرور را روشن کن."
+                                else {
+                                    val result=server.updateShopPrice(server.adminKey(),shopAdminItemId,original,0,false)
+                                    if(result.optBoolean("success")) {
+                                        shopAdminRows=server.shopCatalog().optJSONArray("items")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: shopAdminRows
+                                        shopAdminSale=""
+                                        adminMessage="تخفیف حذف شد؛ قیمت اصلی برگشت."
+                                    } else adminMessage="بازگرداندن قیمت ناموفق بود."
+                                }
+                            },modifier=Modifier.fillMaxWidth().padding(top=7.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) { Text("حذف تخفیف و بازگرداندن قیمت اصلی") }
+                        }
+
+                        Divider(color=Gold.copy(alpha=.25f),modifier=Modifier.padding(vertical=16.dp))
+                        Text("آیتم رایگان روزانه",color=Gold,fontSize=18.sp,fontWeight=FontWeight.Black)
+                        Text("از فهرست بالا یک آیتم انتخاب کن. موجودی صفر یعنی نامحدود؛ هر بازیکن هر آیتم را روزی یک‌بار می‌تواند بگیرد.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=5.dp,bottom=8.dp))
+                        OutlinedTextField(value=dailyFreeStock,onValueChange={dailyFreeStock=it.filter(Char::isDigit).take(7)},label={Text("موجودی کل (۰ = نامحدود)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(value=dailyFreeHours,onValueChange={dailyFreeHours=it.filter(Char::isDigit).take(3)},label={Text("مدت فعال‌بودن به ساعت")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),modifier=Modifier.fillMaxWidth().padding(top=7.dp))
+                        Button(onClick={
+                            val server=httpServer;val stock=dailyFreeStock.toIntOrNull();val hours=dailyFreeHours.toIntOrNull()
+                            if(!running||server==null)adminMessage="ابتدا سرور را روشن کن."
+                            else if(shopAdminItemId.isBlank()||stock==null||hours==null||hours !in 1..720||stock !in 0..100000)adminMessage="آیتم، موجودی یا مدت معتبر نیست."
+                            else{val result=server.setDailyFreeItem(server.adminKey(),shopAdminItemId,stock,hours)
+                                adminMessage=if(result.optBoolean("success"))"آیتم رایگان روزانه فعال شد." else "ثبت آیتم روزانه ناموفق بود: "+result.optString("error")
+                                dailyOfferRows=server.adminDailyOffers(server.adminKey()).optJSONArray("offers")?.let{a->(0 until a.length()).map{a.getJSONObject(it)}}?:dailyOfferRows}
+                        },modifier=Modifier.fillMaxWidth().padding(top=9.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)){Text("افزودن به آیتم‌های روزانه")}
+                        Text("آیتم‌های روزانه فعال",color=Cream,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(top=15.dp,bottom=5.dp))
+                        if(dailyOfferRows.isEmpty())Text("هنوز آیتم رایگان روزانه‌ای تنظیم نشده است.",color=MutedColor,fontSize=11.sp)
+                        dailyOfferRows.forEach{offer->
+                            Surface(color=Panel,shape=RoundedCornerShape(13.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.2f)),modifier=Modifier.fillMaxWidth().padding(vertical=3.dp)){
+                                Row(Modifier.padding(10.dp),verticalAlignment=Alignment.CenterVertically){
+                                    Column(Modifier.weight(1f)){
+                                        Text(offer.optString("id"),color=Cream,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                                        Text("موجودی باقی‌مانده: "+offer.optInt("remaining")+" • پایان: "+java.text.SimpleDateFormat("MM/dd HH:mm",java.util.Locale.getDefault()).format(java.util.Date(offer.optLong("expiresAt"))),color=MutedColor,fontSize=9.sp)
+                                    }
+                                    IconButton(onClick={val result=httpServer?.removeDailyFreeItem(httpServer!!.adminKey(),offer.optString("id"))
+                                        if(result?.optBoolean("success")==true){dailyOfferRows=dailyOfferRows.filterNot{it.optString("id")==offer.optString("id")};adminMessage="آیتم رایگان از ویترین روزانه حذف شد."}
+                                    }){Icon(Icons.Default.Delete,null,tint=Color(0xFFFF8A80))}
+                                }
+                            }
+                        }
+
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=10.dp))
+                        TextButton(onClick=onBack) { Text("بازگشت",color=Gold) }
+                    }
 }
