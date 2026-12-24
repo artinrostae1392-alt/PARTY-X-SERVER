@@ -1319,37 +1319,7 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("chests", result).put("level", level)
     }
     fun claimChest(usernameInput: String, chestId: String): JSONObject = synchronized(lock) {
-        val username = cleanName(usernameInput)
-        val p = player(username)
-        val chest = chestDefinitions().firstOrNull { it.optString("id") == chestId }
-            ?: return@synchronized JSONObject().put("error", "chest_not_found")
-        val required = chest.optInt("requiredLevel")
-        val level = p.optInt("level", 1).coerceAtLeast(1)
-        if (level < required) return@synchronized JSONObject().put("error", "level_required").put("requiredLevel", required).put("currentLevel", level)
-        val claims = p.optJSONObject("chestClaims") ?: JSONObject().also { p.put("chestClaims", it) }
-        if (claims.optBoolean(chestId)) return@synchronized JSONObject().put("error", "chest_already_claimed")
-        val rewards = chest.getJSONArray("rewards")
-        val reward = rewards.optJSONObject(Random.nextInt(rewards.length())) ?: return@synchronized JSONObject().put("error", "chest_empty")
-        val inventory = p.optJSONArray("inventory") ?: JSONArray().also { p.put("inventory", it) }
-        val rewardResult = JSONObject(reward.toString())
-        if (reward.optString("type") == "coins") {
-            val amount = reward.optInt("amount").coerceAtLeast(0)
-            p.put("coins", (p.optLong("coins") + amount).coerceAtMost(2000000000L).toInt())
-            recordWalletEvent(username, "coins", amount, "level_chest", "جایزه " + chest.optString("name"))
-        } else {
-            val itemId = reward.optString("itemId")
-            var owned = false
-            for (i in 0 until inventory.length()) if (inventory.optString(i) == itemId) owned = true
-            if (owned) {
-                val bonus = when (chestId) { "chest_gold" -> 2500; "chest_silver" -> 1000; else -> 300 }
-                p.put("coins", (p.optLong("coins") + bonus).coerceAtMost(2000000000L).toInt())
-                rewardResult.put("type", "coins").put("amount", bonus).put("label", "$bonus سکه (آیتم تکراری)")
-                recordWalletEvent(username, "coins", bonus, "level_chest_duplicate", "جایگزین جایزه تکراری صندوق")
-            } else inventory.put(itemId)
-        }
-        claims.put(chestId, true)
-        save()
-        JSONObject().put("success", true).put("reward", rewardResult).put("chest", chest).put("profile", JSONObject(p.toString()))
+        JSONObject().put("error", "chest_purchase_required")
     }
 
     fun buyChest(usernameInput: String, chestId: String): JSONObject = synchronized(lock) {
