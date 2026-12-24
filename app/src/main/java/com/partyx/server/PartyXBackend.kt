@@ -1999,18 +1999,8 @@ class PartyXBackend(private val root: File) {
                     "ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق",
                     "ک", "گ", "ل", "م", "ن", "و", "ه", "ی"
                 )
-                val usedLetters = match.optJSONArray("nameFamilyUsedLetters")
-                    ?: JSONArray().also { match.put("nameFamilyUsedLetters", it) }
-                val alreadyUsed = (0 until usedLetters.length()).map { usedLetters.optString(it) }.toSet()
-                var availableLetters = persianLetters.filterNot { it in alreadyUsed }
-                if (availableLetters.isEmpty()) {
-                    while (usedLetters.length() > 0) usedLetters.remove(usedLetters.length() - 1)
-                    availableLetters = persianLetters
-                }
-                val selectedLetter = availableLetters[Random.nextInt(availableLetters.size)]
-                usedLetters.put(selectedLetter)
+                val selectedLetter = persianLetters[Random.nextInt(persianLetters.size)]
                 fresh.put("letter", selectedLetter)
-                    .put("usedLetters", JSONArray(usedLetters.toString()))
                     .put("letterPoolSize", persianLetters.size)
                     .put("submissions", JSONObject()).put("scores", JSONObject()).put("winner", "")
                     .put("validation", JSONObject()).put("rawSubmissions", JSONObject()).put("botMessages", JSONArray())
