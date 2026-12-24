@@ -205,6 +205,9 @@ class MainActivity : ComponentActivity() {
     val moderationTargetState = remember { mutableStateOf("") }
     val moderationReasonState = remember { mutableStateOf("") }
     val warningTextState = remember { mutableStateOf("") }
+    var allPlayers by allPlayersState
+    var recoveryCodeResult by recoveryCodeResultState
+    var recoveryCodeTarget by recoveryCodeTargetState
     var reportRows by remember { mutableStateOf(listOf<JSONObject>()) }
     var nameFamilyConfig by remember { mutableStateOf(JSONObject()) }
     var nameFamilyCategoryId by remember { mutableStateOf("") }
@@ -2186,5 +2189,4 @@ private fun PlayerManagementPage(
                         TextButton(onClick=onBack) { Text("بازگشت",color=Gold) }
                     }
                 
-    }
 }
