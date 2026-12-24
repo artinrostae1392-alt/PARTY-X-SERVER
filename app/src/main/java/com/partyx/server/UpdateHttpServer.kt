@@ -118,6 +118,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
                         "/api/shop/daily/claim" -> { val r=backend.claimDailyFreeItem(username,b.optString("itemId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/chests" -> json(backend.chestStatus(username))
                         "/api/chests/claim" -> { val r=backend.claimChest(username,b.optString("chestId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
+                        "/api/chests/buy" -> { val r=backend.buyChest(username,b.optString("chestId")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
                         "/api/missions" -> json(backend.missionStatus(username))
                         "/api/battlepass" -> json(backend.battlePassStatus(username))
                         "/api/battlepass/claim" -> { val r=backend.claimBattlePassReward(username,b.optInt("tier")); json(r,if(r.has("error")) Response.Status.BAD_REQUEST else Response.Status.OK) }
