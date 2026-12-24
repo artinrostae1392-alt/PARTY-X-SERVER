@@ -1292,18 +1292,18 @@ class PartyXBackend(private val root: File) {
         save();JSONObject().put("success",true).put("item",JSONObject(item.toString())).put("profile",JSONObject(p.toString())).put("remaining",offer.optInt("remaining"))
     }
     private fun chestDefinitions() = listOf(
-        JSONObject().put("id","chest_bronze").put("name","صندوق برنزی").put("preview","🟤").put("requiredLevel",3)
-            .put("description","جایزه شروع ماجراجویی؛ دریافت پس از رسیدن به لول ۳.")
+        JSONObject().put("id","chest_bronze").put("name","صندوق برنزی").put("preview","🟤").put("priceCoins",500)
+            .put("description","صندوق اقتصادی برای خرید با سکه؛ بدون محدودیت لول.")
             .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",250).put("label","۲۵۰ سکه"))
                 .put(JSONObject().put("type","coins").put("amount",350).put("label","۳۵۰ سکه"))
                 .put(JSONObject().put("type","item").put("itemId","drawing_brush_pink").put("label","گچ صورتی"))),
-        JSONObject().put("id","chest_silver").put("name","صندوق نقره‌ای").put("preview","🥈").put("requiredLevel",10)
-            .put("description","صندوق ارزشمند میان‌رده؛ از لول ۱۰ قابل دریافت است.")
+        JSONObject().put("id","chest_silver").put("name","صندوق نقره‌ای").put("preview","🥈").put("priceCoins",1500)
+            .put("description","صندوق ارزشمند با شانس دریافت آیتم‌های کمیاب؛ خرید برای همه لول‌ها آزاد است.")
             .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",900).put("label","۹۰۰ سکه"))
                 .put(JSONObject().put("type","item").put("itemId","drawing_brush_cyan").put("label","گچ نئونی"))
                 .put(JSONObject().put("type","item").put("itemId","frame_gold").put("label","قاب طلایی"))),
-        JSONObject().put("id","chest_gold").put("name","صندوق طلایی").put("preview","🏆").put("requiredLevel",20)
-            .put("description","صندوق افسانه‌ای؛ از لول ۲۰ قابل دریافت است.")
+        JSONObject().put("id","chest_gold").put("name","صندوق طلایی").put("preview","🏆").put("priceCoins",4000)
+            .put("description","صندوق افسانه‌ای با جایزه‌های ارزشمند؛ خرید برای همه لول‌ها آزاد است.")
             .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",2200).put("label","۲۲۰۰ سکه"))
                 .put(JSONObject().put("type","item").put("itemId","drawing_brush_gold").put("label","گچ طلایی"))
                 .put(JSONObject().put("type","item").put("itemId","profile_background_galaxy").put("label","پس‌زمینه کهکشانی"))))
@@ -1314,10 +1314,11 @@ class PartyXBackend(private val root: File) {
         val result = JSONArray()
         chestDefinitions().forEach { chest ->
             val id = chest.optString("id")
-            val required = chest.optInt("requiredLevel")
             result.put(JSONObject(chest.toString())
-                .put("unlocked", level >= required)
-                .put("claimed", claims.optBoolean(id))
+                .put("unlocked", true)
+                .put("claimed", false)
+                .put("canBuy", p.optLong("coins") >= chest.optInt("priceCoins"))
+                .put("currentCoins", p.optLong("coins"))
                 .put("currentLevel", level))
         }
         JSONObject().put("chests", result).put("level", level)
@@ -1356,6 +1357,38 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true).put("reward", rewardResult).put("chest", chest).put("profile", JSONObject(p.toString()))
     }
 
+    fun buyChest(usernameInput: String, chestId: String): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        val p = player(username)
+        val chest = chestDefinitions().firstOrNull { it.optString("id") == chestId }
+            ?: return@synchronized JSONObject().put("error", "chest_not_found")
+        val price = chest.optInt("priceCoins").coerceAtLeast(0)
+        val coins = p.optLong("coins")
+        if (coins < price) return@synchronized JSONObject().put("error", "insufficient_coins").put("required", price).put("current", coins)
+        val rewards = chest.optJSONArray("rewards") ?: return@synchronized JSONObject().put("error", "chest_empty")
+        if (rewards.length() == 0) return@synchronized JSONObject().put("error", "chest_empty")
+        p.put("coins", coins - price)
+        recordWalletEvent(username, "coins", -price, "chest_purchase", "خرید " + chest.optString("name"))
+        val reward = rewards.optJSONObject(Random.nextInt(rewards.length())) ?: return@synchronized JSONObject().put("error", "chest_empty")
+        val result = JSONObject(reward.toString())
+        val inventory = p.optJSONArray("inventory") ?: JSONArray().also { p.put("inventory", it) }
+        if (reward.optString("type") == "coins") {
+            val amount = reward.optInt("amount").coerceAtLeast(0)
+            p.put("coins", (p.optLong("coins") + amount).coerceAtMost(2_000_000_000L).toInt())
+            recordWalletEvent(username, "coins", amount, "chest_reward", "جایزه " + chest.optString("name"))
+        } else {
+            val itemId = reward.optString("itemId")
+            val owned = (0 until inventory.length()).any { inventory.optString(it) == itemId }
+            if (owned) {
+                val bonus = when (chestId) { "chest_gold" -> 2500; "chest_silver" -> 1000; else -> 300 }
+                p.put("coins", (p.optLong("coins") + bonus).coerceAtMost(2_000_000_000L).toInt())
+                result.put("type", "coins").put("amount", bonus).put("label", bonus.toString() + " سکه (آیتم تکراری)")
+                recordWalletEvent(username, "coins", bonus, "chest_duplicate", "جایگزین جایزه تکراری صندوق")
+            } else inventory.put(itemId)
+        }
+        save()
+        JSONObject().put("success", true).put("reward", result).put("chest", chest).put("profile", JSONObject(p.toString()))
+    }
     private val BATTLE_PASS_DAY_MS = 86_400_000L
     private val BATTLE_PASS_LENGTH_DAYS = 30
     private val BATTLE_PASS_MISSIONS_PER_TIER = 3
