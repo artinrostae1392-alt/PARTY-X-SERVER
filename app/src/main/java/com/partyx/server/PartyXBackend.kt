@@ -1403,16 +1403,22 @@ class PartyXBackend(private val root: File) {
     }
 
     fun exchangeGems(usernameInput: String, gemsInput: Int): JSONObject = synchronized(lock) {
-        return@synchronized JSONObject().put("error", "gem_exchange_disabled")
-        val gems = gemsInput.coerceIn(1, 10)
+        val username = cleanName(usernameInput)
+        if (username.isBlank()) return@synchronized JSONObject().put("error", "invalid_username")
+        val gems = gemsInput.coerceIn(1, 1000)
         if (gems != gemsInput) return@synchronized JSONObject().put("error", "invalid_gem_amount")
-        val p = player(usernameInput)
-        if (p.optInt("gems") < gems) return@synchronized JSONObject().put("error", "not_enough_gems")
-        val coins = when (gems) { 1 -> 100; 5 -> 600; 10 -> 1300; else -> return@synchronized JSONObject().put("error", "invalid_gem_amount") }
-        p.put("gems", p.optInt("gems") - gems)
-        p.put("coins", (p.optLong("coins") + coins.toLong()).coerceAtMost(2000000000L).toInt())
+        val p = player(username)
+        val currentGems = p.optInt("gems", 0).coerceAtLeast(0)
+        if (currentGems < gems) return@synchronized JSONObject().put("error", "not_enough_gems")
+        // Gems are the premium currency: 1 gem converts to 200 coins.
+        val coins = gems.toLong() * 200L
+        val currentCoins = p.optLong("coins", 0L).coerceAtLeast(0L)
+        if (currentCoins + coins > 2000000000L) return@synchronized JSONObject().put("error", "coin_balance_limit")
+        p.put("gems", currentGems - gems)
+        p.put("coins", (currentCoins + coins).toInt())
         save()
-        JSONObject().put("success", true).put("profile", JSONObject(p.toString())).put("coinsAwarded", coins).put("gemsSpent", gems)
+        JSONObject().put("success", true).put("profile", JSONObject(p.toString()))
+            .put("coinsAwarded", coins.toInt()).put("gemsSpent", gems).put("exchangeRate", 200)
     }
 
     fun purchaseShopItem(usernameInput: String, itemId: String): JSONObject = synchronized(lock) {
