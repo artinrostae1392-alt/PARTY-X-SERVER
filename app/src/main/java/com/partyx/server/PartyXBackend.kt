@@ -2541,7 +2541,9 @@ class PartyXBackend(private val root: File) {
             val points = action.optJSONArray("points") ?: JSONArray()
             if (points.length() !in 1..80) return@synchronized JSONObject().put("error", "invalid_stroke")
             val strokes = current.optJSONArray("strokes") ?: JSONArray().also { current.put("strokes", it) }
-            strokes.put(JSONObject().put("color", action.optString("color", "#172554").take(9))
+            val requestedColor = action.optString("color", "#FFD45C").uppercase()
+            val strokeColor = requestedColor.takeIf { it.matches(Regex("#[0-9A-F]{6}")) } ?: "#FFD45C"
+            strokes.put(JSONObject().put("color", strokeColor)
                 .put("width", action.optDouble("width", 5.0).coerceIn(1.0, 24.0)).put("points", JSONArray(points.toString())))
             // A monotonic revision prevents delayed polling responses from replacing a newer canvas.
             current.put("strokeRevision", current.optInt("strokeRevision", strokes.length() - 1) + 1)
