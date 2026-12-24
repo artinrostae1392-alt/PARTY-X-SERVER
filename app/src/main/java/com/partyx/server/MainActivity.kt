@@ -162,8 +162,10 @@ class MainActivity : ComponentActivity() {
     val officialEndpointRowsState = remember { mutableStateOf(listOf<String>()) }
     var officialEndpointRows by officialEndpointRowsState
     var httpServer by remember { mutableStateOf<UpdateHttpServer?>(null) }
-    var dashboard by remember { mutableStateOf<JSONObject?>(null) }
-    var allClans by remember { mutableStateOf(listOf<JSONObject>()) }
+    val dashboardState = remember { mutableStateOf<JSONObject?>(null) }
+    var dashboard by dashboardState
+    val allClansState = remember { mutableStateOf(listOf<JSONObject>()) }
+    var allClans by allClansState
     var gameConfig by remember { mutableStateOf(JSONObject()) }
     var configMessage by remember { mutableStateOf("") }
     var creatureEventConfig by remember { mutableStateOf(JSONObject().put("enabled",true).put("title","نبرد موجودات").put("currencyName","جوهر").put("winReward",30).put("lossReward",8).put("upgradeBaseCost",25).put("matchDurationSeconds",180).put("unitCap",8).put("towerHealth",900).put("energyMax",10).put("energyRegenSeconds",3)) }
@@ -510,38 +512,9 @@ class MainActivity : ComponentActivity() {
                         TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                     }
                 }
-                "آمار و کلن‌ها" -> {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        Text("آمار سرور و کلن‌ها",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
-                        Text("کاربران آنلاین با ضربان اتصال ۹۰ ثانیه‌ای محاسبه می‌شوند؛ این عدد با تعداد حساب‌های ثبت‌نام‌شده فرق دارد.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.People,"ثبت‌نام‌شده‌ها",dashboard?.optInt("registeredUsers")?.toString() ?: "—","کل حساب‌های ساخته‌شده")
-                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Wifi,"آنلاین",dashboard?.optInt("onlineUsers")?.toString() ?: "—","فعال در ۹۰ ثانیه اخیر")
-                        }
-                        Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Groups,"کلن‌ها",dashboard?.optInt("clanCount")?.toString() ?: "—","کل کلن‌های ساخته‌شده")
-                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.MeetingRoom,"اتاق‌ها",dashboard?.optInt("roomCount")?.toString() ?: "—","اتاق‌های ثبت‌شده")
-                        }
-                        Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.End) {
-                            TextButton(onClick={ dashboard=httpServer?.dashboardStats(); allClans=httpServer?.allClans()?.optJSONArray("clans")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList() }) { Text("به‌روزرسانی آمار",color=Gold) }
-                        }
-                        Text("کلن‌های ساخته‌شده (${allClans.size})",color=Gold,fontSize=17.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp,bottom=6.dp))
-                        if(allClans.isEmpty()) Text("هنوز کلنی ساخته نشده است.",color=MutedColor,fontSize=12.sp)
-                        allClans.forEach { clan ->
-                            Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.28f)),modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)) {
-                                Column(Modifier.padding(12.dp)) {
-                                    Row(verticalAlignment=Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Shield,null,tint=Gold)
-                                        Text(clan.optString("name"),color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f).padding(start=8.dp))
-                                        Text("${clan.optInt("memberCount")} عضو",color=Gold,fontSize=11.sp)
-                                    }
-                                    Text("مالک: ${clan.optString("owner")}  •  کد دعوت: ${clan.optString("id")}",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
-                                }
-                            }
-                        }
-                        TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
-                    }
-                }
+                "آمار و کلن‌ها" -> ServerStatsPage(
+                    dashboardState, allClansState, httpServer, { page = "خانه" }
+                )
                 "پشتیبانی رسمی" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Text("ارسال پیام از پشتیبانی رسمی",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
@@ -1929,6 +1902,48 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+
+
+@Composable private fun ServerStatsPage(
+    dashboardState: androidx.compose.runtime.MutableState<JSONObject?>,
+    allClansState: androidx.compose.runtime.MutableState<List<JSONObject>>,
+    httpServer: UpdateHttpServer?,
+    onBack: () -> Unit
+) {
+    var dashboard by dashboardState
+    var allClans by allClansState
+
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("آمار سرور و کلن‌ها",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("کاربران آنلاین با ضربان اتصال ۹۰ ثانیه‌ای محاسبه می‌شوند؛ این عدد با تعداد حساب‌های ثبت‌نام‌شده فرق دارد.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.People,"ثبت‌نام‌شده‌ها",dashboard?.optInt("registeredUsers")?.toString() ?: "—","کل حساب‌های ساخته‌شده")
+                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Wifi,"آنلاین",dashboard?.optInt("onlineUsers")?.toString() ?: "—","فعال در ۹۰ ثانیه اخیر")
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.Groups,"کلن‌ها",dashboard?.optInt("clanCount")?.toString() ?: "—","کل کلن‌های ساخته‌شده")
+                            DashboardInfoCard(Modifier.weight(1f),Icons.Default.MeetingRoom,"اتاق‌ها",dashboard?.optInt("roomCount")?.toString() ?: "—","اتاق‌های ثبت‌شده")
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top=8.dp),horizontalArrangement=Arrangement.End) {
+                            TextButton(onClick={ dashboard=httpServer?.dashboardStats(); allClans=httpServer?.allClans()?.optJSONArray("clans")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList() }) { Text("به‌روزرسانی آمار",color=Gold) }
+                        }
+                        Text("کلن‌های ساخته‌شده (${allClans.size})",color=Gold,fontSize=17.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=8.dp,bottom=6.dp))
+                        if(allClans.isEmpty()) Text("هنوز کلنی ساخته نشده است.",color=MutedColor,fontSize=12.sp)
+                        allClans.forEach { clan ->
+                            Surface(color=Panel,shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.28f)),modifier=Modifier.fillMaxWidth().padding(vertical=4.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Row(verticalAlignment=Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Shield,null,tint=Gold)
+                                        Text(clan.optString("name"),color=Cream,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f).padding(start=8.dp))
+                                        Text("${clan.optInt("memberCount")} عضو",color=Gold,fontSize=11.sp)
+                                    }
+                                    Text("مالک: ${clan.optString("owner")}  •  کد دعوت: ${clan.optString("id")}",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
+                                }
+                            }
+                        }
+                        TextButton(onClick={onBack()}) { Text("بازگشت",color=Gold) }
+                    }
+}
 
 @Composable private fun OfficialEndpointsPage(
     officialEndpointInputState: androidx.compose.runtime.MutableState<String>,
