@@ -1302,7 +1302,8 @@ class MainActivity : ComponentActivity() {
                         if (adminMessage.isNotBlank()) Text(adminMessage, color=Gold, fontSize=11.sp, modifier=Modifier.padding(top=3.dp))
                         TextButton(onClick={ resetConfirm=""; resetPhrase=""; page="خانه" }, modifier=Modifier.fillMaxWidth()) { Text("بازگشت به مدیریت", color=Gold) }
                     }
-  "بازیکنان" -> PlayerManagementPage(
+                }
+                "بازیکنان" -> PlayerManagementPage(
                     httpServer = httpServer,
                     running = running,
                     clipboard = clipboard,
@@ -1317,8 +1318,7 @@ class MainActivity : ComponentActivity() {
                     moderationTargetState = moderationTargetState,
                     moderationReasonState = moderationReasonState,
                     warningTextState = warningTextState
-                )             }
-                }
+                )
                 "هدیه به بازیکن" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Text("ارسال هدیه به بازیکن",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
