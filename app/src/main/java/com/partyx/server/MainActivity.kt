@@ -147,7 +147,8 @@ class MainActivity : ComponentActivity() {
     var rewardUses by remember { mutableStateOf("1") }
     var rewardBlockMinutes by remember { mutableStateOf("60") }
     var rewardRows by remember { mutableStateOf(listOf<JSONObject>()) }
-    var adminMessage by remember { mutableStateOf("") }
+    val adminMessageState = remember { mutableStateOf("") }
+    var adminMessage by adminMessageState
     var announcementTitle by remember { mutableStateOf("اطلاعیه PARTY X") }
     var announcementBody by remember { mutableStateOf("") }
     var announcementGame by remember { mutableStateOf("همه بازی‌ها") }
@@ -156,8 +157,10 @@ class MainActivity : ComponentActivity() {
     var shutdownSeconds by remember { mutableStateOf("10") }
     var shutdownMessage by remember { mutableStateOf("سرور بازی به‌زودی خاموش می‌شود.") }
     var announcementStatus by remember { mutableStateOf("") }
-    var officialEndpointInput by remember { mutableStateOf("") }
-    var officialEndpointRows by remember { mutableStateOf(listOf<String>()) }
+    val officialEndpointInputState = remember { mutableStateOf("") }
+    var officialEndpointInput by officialEndpointInputState
+    val officialEndpointRowsState = remember { mutableStateOf(listOf<String>()) }
+    var officialEndpointRows by officialEndpointRowsState
     var httpServer by remember { mutableStateOf<UpdateHttpServer?>(null) }
     var dashboard by remember { mutableStateOf<JSONObject?>(null) }
     var allClans by remember { mutableStateOf(listOf<JSONObject>()) }
@@ -422,96 +425,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
             when(page) {
-                "آدرس‌های رسمی" -> {
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        Text("مدیریت IPهای رسمی",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
-                        Text("این آدرس‌ها از طرف مدیر سرور به بازی ارسال می‌شوند و بازیکن عادی نمی‌تواند آن‌ها را حذف کند. آدرس فعال فعلی را هم می‌توانی اضافه کنی.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
-                        OutlinedTextField(value=officialEndpointInput,onValueChange={officialEndpointInput=it.trim().take(200)},label={Text("آدرس رسمی سرور")},placeholder={Text("http://192.168.1.10:8787")},singleLine=true,modifier=Modifier.fillMaxWidth())
-                        Button(onClick={
-                            val value = officialEndpointInput.trim()
-                            if (value.startsWith("http://") || value.startsWith("https://")) {
-                                val server = httpServer
-                                if (server == null || !running) {
-                                    queueOfflineAction(JSONObject().put("type", "add_endpoint").put("value", value))
-                                    officialEndpointRows = (officialEndpointRows + value).distinct()
-                                    officialEndpointInput = ""
-                                    adminMessage = "آدرس در صف عملیات ذخیره شد؛ با روشن‌شدن سرور ثبت و به بازی‌ها اعلام می‌شود."
-                                } else {
-                                    val result = server.addOfficialEndpoint(server.adminKey(), value)
-                                    if (result.optBoolean("success")) {
-                                        officialEndpointInput = ""
-                                        officialEndpointRows = result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
-                                        adminMessage = "آدرس رسمی ذخیره شد و به بازی‌ها اعلام می‌شود."
-                                    } else adminMessage = "ذخیره آدرس انجام نشد."
-                                }
-                            } else adminMessage = "آدرس معتبر نیست؛ http:// یا https:// وارد کن."
-                        },enabled=officialEndpointInput.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) {
-                            Icon(Icons.Default.Add,null); Text("  افزودن IP رسمی")
-                        }
-                        Button(onClick={
-                            val current="http://$lanAddress:8787"
-                            val server=httpServer
-                            if(server==null || !running) {
-                                queueOfflineAction(JSONObject().put("type","add_endpoint").put("value",current))
-                                officialEndpointRows=(officialEndpointRows+current).distinct()
-                                adminMessage="IP گوشی در صف ثبت قرار گرفت؛ با روشن‌شدن سرور اعمال می‌شود."
-                            } else {
-                                val result=server.addOfficialEndpoint(server.adminKey(),current)
-                                officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: officialEndpointRows
-                                adminMessage=if(result.optBoolean("success")) "آدرس شبکه محلی اضافه شد." else "افزودن آدرس انجام نشد."
-                            }
-                        },modifier=Modifier.fillMaxWidth().padding(top=6.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
-                            Icon(Icons.Default.Wifi,null); Text("  افزودن IP همین گوشی ($lanAddress)")
-                        }
-                        Row(Modifier.fillMaxWidth().padding(top=20.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("IPهای ثبت‌شده برای همه بازیکنان",color=Cream,fontSize=15.sp,fontWeight=FontWeight.Bold)
-                                Text("${officialEndpointRows.size} آدرس رسمی",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=3.dp))
-                            }
-                            TextButton(onClick={
-                                val server=httpServer
-                                if(server==null || !running) {
-                                    adminMessage="برای دریافت فهرست به‌روز، سرور را روشن کن؛ فهرست ذخیره‌شده همچنان نمایش داده می‌شود."
-                                } else {
-                                    val result=server.officialEndpoints()
-                                    officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
-                                    adminMessage="فهرست IPهای رسمی به‌روزرسانی شد."
-                                }
-                            }) { Icon(Icons.Default.Refresh,null,tint=Gold); Text("  تازه‌سازی",color=Gold) }
-                        }
-                        Text("حذف هر آدرس از این فهرست، آن را از فهرست رسمی مرکزی حذف می‌کند؛ بازی‌ها پس از دریافت فهرست تازه دیگر آن را به‌عنوان IP رسمی پیشنهاد نمی‌کنند.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(bottom=8.dp))
-                        if(officialEndpointRows.isEmpty()) {
-                            Text("هنوز IP رسمی ثبت نشده است.",color=MutedColor,fontSize=12.sp,modifier=Modifier.padding(top=8.dp))
-                        }
-                        officialEndpointRows.forEach { endpoint ->
-                            Surface(color=Panel,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.25f)),modifier=Modifier.fillMaxWidth().padding(top=8.dp)) {
-                                Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(endpoint,color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold)
-                                        Text("IP رسمی • مدیریت‌شده توسط سرور",color=Color(0xFF42A5F5),fontSize=10.sp,modifier=Modifier.padding(top=4.dp))
-                                    }
-                                    IconButton(onClick={
-                                        clipboard.setText(AnnotatedString(endpoint))
-                                        adminMessage="آدرس کپی شد."
-                                    }) { Icon(Icons.Default.ContentCopy,null,tint=Gold) }
-                                    IconButton(onClick={
-                                        val server=httpServer
-                                        if(server==null || !running) {
-                                            queueOfflineAction(JSONObject().put("type","remove_endpoint").put("value",endpoint))
-                                            officialEndpointRows=officialEndpointRows.filterNot { it==endpoint }
-                                            adminMessage="حذف IP در صف عملیات قرار گرفت؛ با روشن‌شدن سرور انجام می‌شود."
-                                        } else {
-                                            val result=server.removeOfficialEndpoint(server.adminKey(),endpoint)
-                                            officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
-                                            adminMessage=if(result.optBoolean("success")) "آدرس رسمی حذف شد." else "حذف آدرس انجام نشد."
-                                        }
-                                    }) { Icon(Icons.Default.Delete,null,tint=Color(0xFFFF8A80)) }
-                                }
-                            }
-                        }
-                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=12.dp))
-                    }
-                }
+                "آدرس‌های رسمی" -> OfficialEndpointsPage(
+                    officialEndpointInputState, officialEndpointRowsState, adminMessageState,
+                    lanAddress, running, httpServer, clipboard, ::queueOfflineAction
+                )
                 "کدهای جایزه" -> {
                     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                         Text("مدیریت کدهای جایزه",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
@@ -2010,6 +1927,111 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+
+@Composable private fun OfficialEndpointsPage(
+    officialEndpointInputState: androidx.compose.runtime.MutableState<String>,
+    officialEndpointRowsState: androidx.compose.runtime.MutableState<List<String>>,
+    adminMessageState: androidx.compose.runtime.MutableState<String>,
+    lanAddress: String,
+    running: Boolean,
+    httpServer: UpdateHttpServer?,
+    clipboard: androidx.compose.ui.platform.ClipboardManager,
+    queueOfflineAction: (JSONObject) -> Unit
+) {
+    var officialEndpointInput by officialEndpointInputState
+    var officialEndpointRows by officialEndpointRowsState
+    var adminMessage by adminMessageState
+
+                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        Text("مدیریت IPهای رسمی",color=Gold,fontSize=22.sp,fontWeight=FontWeight.Black)
+                        Text("این آدرس‌ها از طرف مدیر سرور به بازی ارسال می‌شوند و بازیکن عادی نمی‌تواند آن‌ها را حذف کند. آدرس فعال فعلی را هم می‌توانی اضافه کنی.",color=MutedColor,fontSize=11.sp,modifier=Modifier.padding(top=6.dp,bottom=12.dp))
+                        OutlinedTextField(value=officialEndpointInput,onValueChange={officialEndpointInput=it.trim().take(200)},label={Text("آدرس رسمی سرور")},placeholder={Text("http://192.168.1.10:8787")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                        Button(onClick={
+                            val value = officialEndpointInput.trim()
+                            if (value.startsWith("http://") || value.startsWith("https://")) {
+                                val server = httpServer
+                                if (server == null || !running) {
+                                    queueOfflineAction(JSONObject().put("type", "add_endpoint").put("value", value))
+                                    officialEndpointRows = (officialEndpointRows + value).distinct()
+                                    officialEndpointInput = ""
+                                    adminMessage = "آدرس در صف عملیات ذخیره شد؛ با روشن‌شدن سرور ثبت و به بازی‌ها اعلام می‌شود."
+                                } else {
+                                    val result = server.addOfficialEndpoint(server.adminKey(), value)
+                                    if (result.optBoolean("success")) {
+                                        officialEndpointInput = ""
+                                        officialEndpointRows = result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+                                        adminMessage = "آدرس رسمی ذخیره شد و به بازی‌ها اعلام می‌شود."
+                                    } else adminMessage = "ذخیره آدرس انجام نشد."
+                                }
+                            } else adminMessage = "آدرس معتبر نیست؛ http:// یا https:// وارد کن."
+                        },enabled=officialEndpointInput.isNotBlank(),modifier=Modifier.fillMaxWidth().padding(top=8.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) {
+                            Icon(Icons.Default.Add,null); Text("  افزودن IP رسمی")
+                        }
+                        Button(onClick={
+                            val current="http://$lanAddress:8787"
+                            val server=httpServer
+                            if(server==null || !running) {
+                                queueOfflineAction(JSONObject().put("type","add_endpoint").put("value",current))
+                                officialEndpointRows=(officialEndpointRows+current).distinct()
+                                adminMessage="IP گوشی در صف ثبت قرار گرفت؛ با روشن‌شدن سرور اعمال می‌شود."
+                            } else {
+                                val result=server.addOfficialEndpoint(server.adminKey(),current)
+                                officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: officialEndpointRows
+                                adminMessage=if(result.optBoolean("success")) "آدرس شبکه محلی اضافه شد." else "افزودن آدرس انجام نشد."
+                            }
+                        },modifier=Modifier.fillMaxWidth().padding(top=6.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
+                            Icon(Icons.Default.Wifi,null); Text("  افزودن IP همین گوشی ($lanAddress)")
+                        }
+                        Row(Modifier.fillMaxWidth().padding(top=20.dp,bottom=6.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("IPهای ثبت‌شده برای همه بازیکنان",color=Cream,fontSize=15.sp,fontWeight=FontWeight.Bold)
+                                Text("${officialEndpointRows.size} آدرس رسمی",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(top=3.dp))
+                            }
+                            TextButton(onClick={
+                                val server=httpServer
+                                if(server==null || !running) {
+                                    adminMessage="برای دریافت فهرست به‌روز، سرور را روشن کن؛ فهرست ذخیره‌شده همچنان نمایش داده می‌شود."
+                                } else {
+                                    val result=server.officialEndpoints()
+                                    officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+                                    adminMessage="فهرست IPهای رسمی به‌روزرسانی شد."
+                                }
+                            }) { Icon(Icons.Default.Refresh,null,tint=Gold); Text("  تازه‌سازی",color=Gold) }
+                        }
+                        Text("حذف هر آدرس از این فهرست، آن را از فهرست رسمی مرکزی حذف می‌کند؛ بازی‌ها پس از دریافت فهرست تازه دیگر آن را به‌عنوان IP رسمی پیشنهاد نمی‌کنند.",color=MutedColor,fontSize=10.sp,modifier=Modifier.padding(bottom=8.dp))
+                        if(officialEndpointRows.isEmpty()) {
+                            Text("هنوز IP رسمی ثبت نشده است.",color=MutedColor,fontSize=12.sp,modifier=Modifier.padding(top=8.dp))
+                        }
+                        officialEndpointRows.forEach { endpoint ->
+                            Surface(color=Panel,shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.25f)),modifier=Modifier.fillMaxWidth().padding(top=8.dp)) {
+                                Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(endpoint,color=Color.White,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                                        Text("IP رسمی • مدیریت‌شده توسط سرور",color=Color(0xFF42A5F5),fontSize=10.sp,modifier=Modifier.padding(top=4.dp))
+                                    }
+                                    IconButton(onClick={
+                                        clipboard.setText(AnnotatedString(endpoint))
+                                        adminMessage="آدرس کپی شد."
+                                    }) { Icon(Icons.Default.ContentCopy,null,tint=Gold) }
+                                    IconButton(onClick={
+                                        val server=httpServer
+                                        if(server==null || !running) {
+                                            queueOfflineAction(JSONObject().put("type","remove_endpoint").put("value",endpoint))
+                                            officialEndpointRows=officialEndpointRows.filterNot { it==endpoint }
+                                            adminMessage="حذف IP در صف عملیات قرار گرفت؛ با روشن‌شدن سرور انجام می‌شود."
+                                        } else {
+                                            val result=server.removeOfficialEndpoint(server.adminKey(),endpoint)
+                                            officialEndpointRows=result.optJSONArray("endpoints")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+                                            adminMessage=if(result.optBoolean("success")) "آدرس رسمی حذف شد." else "حذف آدرس انجام نشد."
+                                        }
+                                    }) { Icon(Icons.Default.Delete,null,tint=Color(0xFFFF8A80)) }
+                                }
+                            }
+                        }
+                        if(adminMessage.isNotBlank()) Text(adminMessage,color=Gold,fontSize=11.sp,modifier=Modifier.padding(top=12.dp))
+                    }
 }
 
 @Composable private fun RowScope.ServerTile(icon:androidx.compose.ui.graphics.vector.ImageVector,title:String,color:Color,onClick:()->Unit) {
