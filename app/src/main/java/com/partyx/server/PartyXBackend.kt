@@ -1445,6 +1445,7 @@ class PartyXBackend(private val root: File) {
                 if (prize.optString("type")=="coins") {
                     val amount=prize.optInt("amount")
                     p.put("coins",(p.optLong("coins")+amount).coerceAtMost(2_000_000_000L).toInt())
+                    actualReward = JSONObject(prize.toString())
                     recordWalletEvent(username,"coins",amount,"battle_pass_iron_chest","جایزه صندوق آهنی بتل‌پس")
                 } else {
                     val itemId=prize.optString("itemId")
@@ -1475,7 +1476,7 @@ class PartyXBackend(private val root: File) {
         save();JSONObject().put("missions",result).put("day",p.optString("missionDay"))
     }
     fun claimMissionReward(usernameInput:String,missionIdInput:String):JSONObject=synchronized(lock){
-        val username=cleanName(usernameInput);val p=player(username);resetMissionDay(p)
+        val username=cleanName(usernameInput);val p=player(username);resetMissionDay(p);battlePassStatus(username)
         val d=missionDefinitions().firstOrNull{it.optString("id")==missionIdInput}?:return@synchronized JSONObject().put("error","mission_not_found")
         val progress=p.optJSONObject("missionProgress")?:JSONObject();val claims=p.optJSONObject("missionClaims")?:JSONObject().also{p.put("missionClaims",it)};val id=d.optString("id")
         if(claims.optBoolean(id))return@synchronized JSONObject().put("error","mission_already_claimed")
