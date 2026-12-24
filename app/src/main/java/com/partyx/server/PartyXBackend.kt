@@ -1200,35 +1200,35 @@ class PartyXBackend(private val root: File) {
                 .put("saleEnabled", saleEnabled && newValue < oldValue).put("promoText", promo)
                 .put("preview", preview).put("category", category).put("minLevel", minLevel.coerceIn(1, 1000)))
         }
-        add("frame_gold", "قاب طلایی افسانه‌ای", "profile_frame", price=750, preview="👑", category="قاب", minLevel=8)
-        add("frame_neon", "قاب نئون سایبری", "profile_frame", price=1000, preview="💠", category="قاب", minLevel=12)
-        add("frame_royal", "قاب سلطنتی", "profile_frame", price=1750, preview="🏆", category="قاب", minLevel=25)
-        add("frame_spectrum", "قاب طیف رنگی", "profile_frame", price=1250, preview="🌈", category="قاب")
-        add("badge_champion", "نشان قهرمان", "profile_badge", price=1250, preview="🏅", category="نشان")
-        add("badge_veteran", "نشان بازیکن باسابقه", "profile_badge", price=650, preview="🎖️", category="نشان")
-        add("profile_background_midnight", "پس‌زمینه نیمه‌شب", "profile_background", price=750, preview="🌌", category="پروفایل")
-        add("profile_background_aurora", "پس‌زمینه شفق قطبی", "profile_background", price=1250, preview="🌠", category="پروفایل")
-        add("profile_background_galaxy", "پس‌زمینه کهکشانی", "profile_background", price=1750, preview="🪐", category="پروفایل", minLevel=20)
-        add("sticker_crown", "پک تاج و افتخار", "animated_sticker", price=180, preview="👑", category="ایموجی")
-        add("sticker_dragon", "پک اژدهای آتشین", "animated_sticker", price=260, preview="🐉", category="ایموجی")
-        add("sticker_rocket", "پک موشک فضایی", "animated_sticker", price=140, preview="🚀", category="ایموجی")
-        add("sticker_ghost", "پک روح بامزه", "animated_sticker", price=120, preview="👻", category="ایموجی")
-        add("sticker_trophy", "پک جام افسانه‌ای", "animated_sticker", price=300, preview="🏆", category="ایموجی")
-        add("sticker_unicorn", "پک تک‌شاخ رنگین", "animated_sticker", price=220, preview="🦄", category="ایموجی")
-        add("sticker_robot", "پک ربات نئون", "animated_sticker", price=190, preview="🤖", category="ایموجی")
-        add("sticker_diamond", "پک الماس درخشان", "animated_sticker", price=500, preview="💎", category="ایموجی")
-        add("drawing_canvas_sky", "بوم آسمان", "drawing_canvas", price=180, preview="☁️", category="بوم نقاشی")
-        add("drawing_canvas_rose", "بوم صورتی", "drawing_canvas", price=220, preview="🌸", category="بوم نقاشی")
-        add("drawing_canvas_night", "بوم شب", "drawing_canvas", price=280, preview="🌙", category="بوم نقاشی")
-        add("drawing_canvas_mint", "بوم نعنایی", "drawing_canvas", price=240, preview="🍃", category="بوم نقاشی")
-        add("drawing_canvas_sunset", "بوم غروب", "drawing_canvas", price=500, preview="🌅", category="بوم نقاشی")
-        add("drawing_canvas_rainbow", "بوم رنگین‌کمانی", "drawing_canvas", price=750, preview="🌈", category="بوم نقاشی")
-        add("drawing_brush_pink", "گچ صورتی", "drawing_brush", price=120, preview="🩷", category="قلم نقاشی")
-        add("drawing_brush_cyan", "گچ نئونی", "drawing_brush", price=180, preview="💠", category="قلم نقاشی", minLevel=5)
-        add("drawing_brush_gold", "گچ طلایی", "drawing_brush", price=300, preview="✨", category="قلم نقاشی", minLevel=10)
-        add("drawing_brush_violet", "گچ بنفش", "drawing_brush", price=160, preview="💜", category="قلم نقاشی", minLevel=3)
-        add("chat_bubble_gold", "حباب چت طلایی", "chat_cosmetic", price=750, preview="💬", category="چت")
-        add("profile_aura", "هاله پروفایل", "profile_cosmetic", price=1500, preview="🌟", category="ویژه")
+        add("frame_gold", "قاب طلایی افسانه‌ای", "profile_frame", price=4200, preview="👑", category="قاب", minLevel=8)
+        add("frame_neon", "قاب نئون سایبری", "profile_frame", price=6500, preview="💠", category="قاب", minLevel=12)
+        add("frame_royal", "قاب سلطنتی", "profile_frame", price=12000, preview="🏆", category="قاب", minLevel=25)
+        add("frame_spectrum", "قاب طیف رنگی", "profile_frame", price=8000, preview="🌈", category="قاب")
+        add("badge_champion", "نشان قهرمان", "profile_badge", price=9000, preview="🏅", category="نشان")
+        add("badge_veteran", "نشان بازیکن باسابقه", "profile_badge", price=3500, preview="🎖️", category="نشان")
+        add("profile_background_midnight", "پس‌زمینه نیمه‌شب", "profile_background", price=4500, preview="🌌", category="پروفایل")
+        add("profile_background_aurora", "پس‌زمینه شفق قطبی", "profile_background", price=8500, preview="🌠", category="پروفایل")
+        add("profile_background_galaxy", "پس‌زمینه کهکشانی", "profile_background", price=15000, preview="🪐", category="پروفایل", minLevel=20)
+        add("sticker_crown", "پک تاج و افتخار", "animated_sticker", price=1200, preview="👑", category="ایموجی")
+        add("sticker_dragon", "پک اژدهای آتشین", "animated_sticker", price=2200, preview="🐉", category="ایموجی")
+        add("sticker_rocket", "پک موشک فضایی", "animated_sticker", price=900, preview="🚀", category="ایموجی")
+        add("sticker_ghost", "پک روح بامزه", "animated_sticker", price=800, preview="👻", category="ایموجی")
+        add("sticker_trophy", "پک جام افسانه‌ای", "animated_sticker", price=2800, preview="🏆", category="ایموجی")
+        add("sticker_unicorn", "پک تک‌شاخ رنگین", "animated_sticker", price=1800, preview="🦄", category="ایموجی")
+        add("sticker_robot", "پک ربات نئون", "animated_sticker", price=1500, preview="🤖", category="ایموجی")
+        add("sticker_diamond", "پک الماس درخشان", "animated_sticker", price=5000, preview="💎", category="ایموجی")
+        add("drawing_canvas_sky", "بوم آسمان", "drawing_canvas", price=1000, preview="☁️", category="بوم نقاشی")
+        add("drawing_canvas_rose", "بوم صورتی", "drawing_canvas", price=1300, preview="🌸", category="بوم نقاشی")
+        add("drawing_canvas_night", "بوم شب", "drawing_canvas", price=1800, preview="🌙", category="بوم نقاشی")
+        add("drawing_canvas_mint", "بوم نعنایی", "drawing_canvas", price=1500, preview="🍃", category="بوم نقاشی")
+        add("drawing_canvas_sunset", "بوم غروب", "drawing_canvas", price=3000, preview="🌅", category="بوم نقاشی")
+        add("drawing_canvas_rainbow", "بوم رنگین‌کمانی", "drawing_canvas", price=4500, preview="🌈", category="بوم نقاشی")
+        add("drawing_brush_pink", "گچ صورتی", "drawing_brush", price=800, preview="🩷", category="قلم نقاشی")
+        add("drawing_brush_cyan", "گچ نئونی", "drawing_brush", price=1200, preview="💠", category="قلم نقاشی", minLevel=5)
+        add("drawing_brush_gold", "گچ طلایی", "drawing_brush", price=2500, preview="✨", category="قلم نقاشی", minLevel=10)
+        add("drawing_brush_violet", "گچ بنفش", "drawing_brush", price=1000, preview="💜", category="قلم نقاشی", minLevel=3)
+        add("chat_bubble_gold", "حباب چت طلایی", "chat_cosmetic", price=6000, preview="💬", category="چت")
+        add("profile_aura", "هاله پروفایل", "profile_cosmetic", price=12000, preview="🌟", category="ویژه")
         return JSONObject().put("items", items)
     }
 
@@ -1294,17 +1294,17 @@ class PartyXBackend(private val root: File) {
     private fun chestDefinitions() = listOf(
         JSONObject().put("id","chest_bronze").put("name","صندوق برنزی").put("preview","🟤").put("requiredLevel",3)
             .put("description","جایزه شروع ماجراجویی؛ دریافت پس از رسیدن به لول ۳.")
-            .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",100).put("label","۱۰۰ سکه"))
-                .put(JSONObject().put("type","coins").put("amount",150).put("label","۱۵۰ سکه"))
+            .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",250).put("label","۲۵۰ سکه"))
+                .put(JSONObject().put("type","coins").put("amount",350).put("label","۳۵۰ سکه"))
                 .put(JSONObject().put("type","item").put("itemId","drawing_brush_pink").put("label","گچ صورتی"))),
-        JSONObject().put("id","chest_silver").put("name","صندوق نقره‌ای").put("preview","🥈").put("requiredLevel",3)
-            .put("description","جایزه نقره‌ای؛ از لول ۳ برای همه بازیکنان قابل دریافت است.")
-            .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",300).put("label","۳۰۰ سکه"))
+        JSONObject().put("id","chest_silver").put("name","صندوق نقره‌ای").put("preview","🥈").put("requiredLevel",10)
+            .put("description","صندوق ارزشمند میان‌رده؛ از لول ۱۰ قابل دریافت است.")
+            .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",900).put("label","۹۰۰ سکه"))
                 .put(JSONObject().put("type","item").put("itemId","drawing_brush_cyan").put("label","گچ نئونی"))
                 .put(JSONObject().put("type","item").put("itemId","frame_gold").put("label","قاب طلایی"))),
-        JSONObject().put("id","chest_gold").put("name","صندوق طلایی").put("preview","🏆").put("requiredLevel",3)
-            .put("description","جایزه طلایی ویژه؛ از لول ۳ برای همه بازیکنان قابل دریافت است.")
-            .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",700).put("label","۷۰۰ سکه"))
+        JSONObject().put("id","chest_gold").put("name","صندوق طلایی").put("preview","🏆").put("requiredLevel",20)
+            .put("description","صندوق افسانه‌ای؛ از لول ۲۰ قابل دریافت است.")
+            .put("rewards", JSONArray().put(JSONObject().put("type","coins").put("amount",2200).put("label","۲۲۰۰ سکه"))
                 .put(JSONObject().put("type","item").put("itemId","drawing_brush_gold").put("label","گچ طلایی"))
                 .put(JSONObject().put("type","item").put("itemId","profile_background_galaxy").put("label","پس‌زمینه کهکشانی"))))
     fun chestStatus(usernameInput: String): JSONObject = synchronized(lock) {
@@ -1345,7 +1345,7 @@ class PartyXBackend(private val root: File) {
             var owned = false
             for (i in 0 until inventory.length()) if (inventory.optString(i) == itemId) owned = true
             if (owned) {
-                val bonus = 200
+                val bonus = when (chestId) { "chest_gold" -> 2500; "chest_silver" -> 1000; else -> 300 }
                 p.put("coins", (p.optLong("coins") + bonus).coerceAtMost(2000000000L).toInt())
                 rewardResult.put("type", "coins").put("amount", bonus).put("label", "$bonus سکه (آیتم تکراری)")
                 recordWalletEvent(username, "coins", bonus, "level_chest_duplicate", "جایگزین جایزه تکراری صندوق")
@@ -1357,9 +1357,9 @@ class PartyXBackend(private val root: File) {
     }
 
     private fun missionDefinitions()=listOf(
-        JSONObject().put("id","play_one").put("title","اولین مسابقه").put("description","یک مسابقه عمومی انجام بده").put("target",1).put("reward",30).put("metric","played"),
-        JSONObject().put("id","play_three").put("title","بازیکن پرتلاش").put("description","سه مسابقه عمومی انجام بده").put("target",3).put("reward",80).put("metric","played"),
-        JSONObject().put("id","win_one").put("title","طعم پیروزی").put("description","یک مسابقه عمومی را ببر").put("target",1).put("reward",50).put("metric","wins"))
+        JSONObject().put("id","play_one").put("title","اولین مسابقه").put("description","یک مسابقه عمومی انجام بده").put("target",1).put("reward",10).put("metric","played"),
+        JSONObject().put("id","play_three").put("title","بازیکن پرتلاش").put("description","سه مسابقه عمومی انجام بده").put("target",3).put("reward",25).put("metric","played"),
+        JSONObject().put("id","win_one").put("title","طعم پیروزی").put("description","یک مسابقه عمومی را ببر").put("target",1).put("reward",15).put("metric","wins"))
     private fun resetMissionDay(p:JSONObject){val day=utcDayKey();if(p.optString("missionDay")!=day)p.put("missionDay",day).put("missionProgress",JSONObject().put("played",0).put("wins",0)).put("missionClaims",JSONObject())}
     fun missionStatus(usernameInput:String):JSONObject=synchronized(lock){
         val p=player(usernameInput);resetMissionDay(p);val progress=p.optJSONObject("missionProgress")?:JSONObject();val claims=p.optJSONObject("missionClaims")?:JSONObject();val result=JSONArray()
@@ -1410,15 +1410,15 @@ class PartyXBackend(private val root: File) {
         val p = player(username)
         val currentGems = p.optInt("gems", 0).coerceAtLeast(0)
         if (currentGems < gems) return@synchronized JSONObject().put("error", "not_enough_gems")
-        // Gems are the premium currency: 1 gem converts to 200 coins.
-        val coins = gems.toLong() * 200L
+        // Gems are intentionally scarce: 1 gem converts to only 50 coins.
+        val coins = gems.toLong() * 50L
         val currentCoins = p.optLong("coins", 0L).coerceAtLeast(0L)
         if (currentCoins + coins > 2000000000L) return@synchronized JSONObject().put("error", "coin_balance_limit")
         p.put("gems", currentGems - gems)
         p.put("coins", (currentCoins + coins).toInt())
         save()
         JSONObject().put("success", true).put("profile", JSONObject(p.toString()))
-            .put("coinsAwarded", coins.toInt()).put("gemsSpent", gems).put("exchangeRate", 200)
+            .put("coinsAwarded", coins.toInt()).put("gemsSpent", gems).put("exchangeRate", 50)
     }
 
     fun purchaseShopItem(usernameInput: String, itemId: String): JSONObject = synchronized(lock) {
