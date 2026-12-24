@@ -1993,8 +1993,25 @@ class PartyXBackend(private val root: File) {
                 fresh.put("pieces", pieces).put("turnIndex", 0).put("dice", 0).put("rolled", false)
                     .put("winner", "").put("safeCells", JSONArray(listOf(0, 8, 13, 21, 26, 34, 39, 47)))
             } else if (selectedGame == "اسم و فامیل") {
-                val letters = listOf("آ", "ب", "پ", "ت", "ج", "د", "ر", "س", "ش", "م", "ن")
-                fresh.put("letter", letters[Random.nextInt(letters.size)])
+                val persianLetters = listOf(
+                    "ا", "ب", "پ", "ت", "ث", "ج", "چ", "ح",
+                    "خ", "د", "ذ", "ر", "ز", "ژ", "س", "ش",
+                    "ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق",
+                    "ک", "گ", "ل", "م", "ن", "و", "ه", "ی"
+                )
+                val usedLetters = match.optJSONArray("nameFamilyUsedLetters")
+                    ?: JSONArray().also { match.put("nameFamilyUsedLetters", it) }
+                val alreadyUsed = (0 until usedLetters.length()).map { usedLetters.optString(it) }.toSet()
+                var availableLetters = persianLetters.filterNot { it in alreadyUsed }
+                if (availableLetters.isEmpty()) {
+                    while (usedLetters.length() > 0) usedLetters.remove(usedLetters.length() - 1)
+                    availableLetters = persianLetters
+                }
+                val selectedLetter = availableLetters[Random.nextInt(availableLetters.size)]
+                usedLetters.put(selectedLetter)
+                fresh.put("letter", selectedLetter)
+                    .put("usedLetters", JSONArray(usedLetters.toString()))
+                    .put("letterPoolSize", persianLetters.size)
                     .put("submissions", JSONObject()).put("scores", JSONObject()).put("winner", "")
                     .put("validation", JSONObject()).put("rawSubmissions", JSONObject()).put("botMessages", JSONArray())
                     .put("roundStartedAt", System.currentTimeMillis())
