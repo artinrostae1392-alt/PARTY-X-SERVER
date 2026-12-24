@@ -1356,6 +1356,113 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("success", true).put("reward", rewardResult).put("chest", chest).put("profile", JSONObject(p.toString()))
     }
 
+    private const val BATTLE_PASS_DAY_MS = 86_400_000L
+    private const val BATTLE_PASS_LENGTH_DAYS = 30
+    private const val BATTLE_PASS_MISSIONS_PER_TIER = 3
+    private const val BATTLE_PASS_TIERS = 30
+
+    private fun battlePassSeasonStart(): Long {
+        val now = System.currentTimeMillis()
+        var start = state.optLong("battlePassSeasonStart", 0L)
+        if (start <= 0L || now - start >= BATTLE_PASS_LENGTH_DAYS * BATTLE_PASS_DAY_MS) {
+            start = now
+            state.put("battlePassSeasonStart", start)
+            state.put("battlePassSeasonId", "px-" + start)
+        }
+        return start
+    }
+
+    private fun battlePassReward(tier: Int): JSONObject {
+        if (tier == BATTLE_PASS_TIERS) return JSONObject().put("type","iron_chest").put("label","صندوق آهنی").put("preview","🛡️")
+        val itemRewards = mapOf(5 to ("drawing_brush_gold" to "قلم طلایی"), 10 to ("sticker_diamond" to "استیکر الماس"), 15 to ("frame_gold" to "قاب طلایی"), 20 to ("profile_background_aurora" to "پس‌زمینه شفق قطبی"), 25 to ("frame_neon" to "قاب نئون سایبری"))
+        val item = itemRewards[tier]
+        return if (item != null) JSONObject().put("type","item").put("itemId",item.first).put("label",item.second).put("preview","🎁")
+        else JSONObject().put("type","coins").put("amount",100 + tier * 20).put("label",(100 + tier * 20).toString()+" سکه").put("preview","🪙")
+    }
+
+    fun battlePassStatus(usernameInput: String): JSONObject = synchronized(lock) {
+        val start = battlePassSeasonStart()
+        val end = start + BATTLE_PASS_LENGTH_DAYS * BATTLE_PASS_DAY_MS
+        val seasonId = state.optString("battlePassSeasonId")
+        val p = player(usernameInput)
+        if (p.optString("battlePassSeasonId") != seasonId) {
+            p.put("battlePassSeasonId", seasonId).put("battlePassMissionClaims", 0).put("battlePassTierClaims", JSONObject())
+        }
+        val completed = p.optInt("battlePassMissionClaims", 0).coerceIn(0, BATTLE_PASS_TIERS * BATTLE_PASS_MISSIONS_PER_TIER)
+        val claims = p.optJSONObject("battlePassTierClaims") ?: JSONObject().also { p.put("battlePassTierClaims", it) }
+        val tiers = JSONArray()
+        for (tier in 1..BATTLE_PASS_TIERS) {
+            tiers.put(JSONObject().put("tier",tier).put("requiredMissions",tier * BATTLE_PASS_MISSIONS_PER_TIER)
+                .put("unlocked",completed >= tier * BATTLE_PASS_MISSIONS_PER_TIER)
+                .put("claimed",claims.optBoolean(tier.toString())).put("reward",battlePassReward(tier)))
+        }
+        save()
+        JSONObject().put("seasonId",seasonId).put("seasonStart",start).put("seasonEnd",end)
+            .put("daysRemaining",(((end-System.currentTimeMillis()).coerceAtLeast(0L)+BATTLE_PASS_DAY_MS-1)/BATTLE_PASS_DAY_MS).toInt())
+            .put("completedMissions",completed).put("tiersCompleted",(completed/BATTLE_PASS_MISSIONS_PER_TIER).coerceAtMost(BATTLE_PASS_TIERS))
+            .put("missionsPerTier",BATTLE_PASS_MISSIONS_PER_TIER).put("totalTiers",BATTLE_PASS_TIERS)
+            .put("tiers",tiers).put("finalReward","صندوق آهنی")
+    }
+
+    fun claimBattlePassReward(usernameInput: String, tierInput: Int): JSONObject = synchronized(lock) {
+        val username = cleanName(usernameInput)
+        battlePassStatus(username)
+        val tier = tierInput
+        if (tier !in 1..BATTLE_PASS_TIERS) return@synchronized JSONObject().put("error","invalid_battle_pass_tier")
+        val p = player(username)
+        val claims = p.optJSONObject("battlePassTierClaims") ?: JSONObject().also { p.put("battlePassTierClaims",it) }
+        val key = tier.toString()
+        if (claims.optBoolean(key)) return@synchronized JSONObject().put("error","battle_pass_reward_claimed")
+        if (p.optInt("battlePassMissionClaims",0) < tier * BATTLE_PASS_MISSIONS_PER_TIER)
+            return@synchronized JSONObject().put("error","battle_pass_tier_locked")
+        val reward = battlePassReward(tier)
+        val inventory = p.optJSONArray("inventory") ?: JSONArray().also { p.put("inventory",it) }
+        var actualReward = JSONObject(reward.toString())
+        when (reward.optString("type")) {
+            "coins" -> {
+                val amount = reward.optInt("amount").coerceAtLeast(0)
+                p.put("coins",(p.optLong("coins")+amount).coerceAtMost(2_000_000_000L).toInt())
+                recordWalletEvent(username,"coins",amount,"battle_pass","جایزه مرحله "+tier+" بتل‌پس")
+            }
+            "item" -> {
+                val itemId = reward.optString("itemId")
+                if ((0 until inventory.length()).any { inventory.optString(it)==itemId }) {
+                    val bonus = 1200
+                    p.put("coins",(p.optLong("coins")+bonus).coerceAtMost(2_000_000_000L).toInt())
+                    actualReward = JSONObject().put("type","coins").put("amount",bonus).put("label",bonus.toString()+" سکه (جایگزین آیتم تکراری)")
+                    recordWalletEvent(username,"coins",bonus,"battle_pass_duplicate","جایگزین جایزه تکراری بتل‌پس")
+                } else inventory.put(itemId)
+            }
+            "iron_chest" -> {
+                val prizes = listOf(
+                    JSONObject().put("type","coins").put("amount",3500).put("label","۳۵۰۰ سکه"),
+                    JSONObject().put("type","item").put("itemId","frame_royal").put("label","قاب سلطنتی"),
+                    JSONObject().put("type","item").put("itemId","profile_background_galaxy").put("label","پس‌زمینه کهکشانی"),
+                    JSONObject().put("type","item").put("itemId","sticker_diamond").put("label","استیکر الماس"),
+                    JSONObject().put("type","item").put("itemId","profile_aura").put("label","هاله پروفایل")
+                )
+                val prize = prizes[Random.nextInt(prizes.size)]
+                if (prize.optString("type")=="coins") {
+                    val amount=prize.optInt("amount")
+                    p.put("coins",(p.optLong("coins")+amount).coerceAtMost(2_000_000_000L).toInt())
+                    recordWalletEvent(username,"coins",amount,"battle_pass_iron_chest","جایزه صندوق آهنی بتل‌پس")
+                } else {
+                    val itemId=prize.optString("itemId")
+                    if ((0 until inventory.length()).any { inventory.optString(it)==itemId }) {
+                        val bonus=2500
+                        p.put("coins",(p.optLong("coins")+bonus).coerceAtMost(2_000_000_000L).toInt())
+                        actualReward=JSONObject().put("type","coins").put("amount",bonus).put("label",bonus.toString()+" سکه (آیتم تکراری)")
+                        recordWalletEvent(username,"coins",bonus,"battle_pass_iron_duplicate","جایگزین جایزه تکراری صندوق آهنی")
+                    } else { inventory.put(itemId); actualReward=JSONObject(prize.toString()) }
+                }
+            }
+        }
+        claims.put(key,true)
+        save()
+        JSONObject().put("success",true).put("tier",tier).put("reward",actualReward).put("profile",JSONObject(p.toString()))
+            .put("battlePass",battlePassStatus(username))
+    }
+
     private fun missionDefinitions()=listOf(
         JSONObject().put("id","play_one").put("title","اولین مسابقه").put("description","یک مسابقه عمومی انجام بده").put("target",1).put("reward",10).put("metric","played"),
         JSONObject().put("id","play_three").put("title","بازیکن پرتلاش").put("description","سه مسابقه عمومی انجام بده").put("target",3).put("reward",25).put("metric","played"),
@@ -1374,8 +1481,8 @@ class PartyXBackend(private val root: File) {
         if(claims.optBoolean(id))return@synchronized JSONObject().put("error","mission_already_claimed")
         if(progress.optInt(d.optString("metric"))<d.optInt("target"))return@synchronized JSONObject().put("error","mission_not_completed")
         val reward=d.optInt("reward");p.put("coins",(p.optLong("coins")+reward).coerceAtMost(2000000000L).toInt());claims.put(id,true)
-        recordWalletEvent(username,"coins",reward,"daily_mission","جایزه مأموریت "+d.optString("title"));save()
-        JSONObject().put("success",true).put("reward",reward).put("profile",JSONObject(p.toString()))
+        recordWalletEvent(username,"coins",reward,"daily_mission","جایزه مأموریت "+d.optString("title"));p.put("battlePassMissionClaims", (p.optInt("battlePassMissionClaims",0)+1).coerceAtMost(BATTLE_PASS_TIERS*BATTLE_PASS_MISSIONS_PER_TIER));save()
+        JSONObject().put("success",true).put("reward",reward).put("profile",JSONObject(p.toString())).put("battlePass",battlePassStatus(username))
     }
     private fun updateDailyMissionProgress(username:String,won:Boolean){val p=player(username);resetMissionDay(p);val progress=p.optJSONObject("missionProgress")?:JSONObject().also{p.put("missionProgress",it)};progress.put("played",progress.optInt("played")+1);if(won)progress.put("wins",progress.optInt("wins")+1)}
 
