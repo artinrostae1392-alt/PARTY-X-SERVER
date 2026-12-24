@@ -339,6 +339,7 @@ class PartyXBackend(private val root: File) {
         val keys = categories.keys()
         while (keys.hasNext()) { val field = keys.next(); if (categories.optJSONObject(field)?.optBoolean("enabled", false) == true) fields.add(field) }
         val scores = JSONObject()
+        val categoryScores = JSONObject()
         for (i in 0 until players.length()) scores.put(players.optString(i), 0)
         for (field in fields) {
             val counts = HashMap<String, Int>()
@@ -350,15 +351,15 @@ class PartyXBackend(private val root: File) {
                     counts[normalized] = (counts[normalized] ?: 0) + 1
                 }
             }
+            val fieldScores = JSONObject()
             for (i in 0 until players.length()) {
                 val playerName = players.optString(i)
                 val value = submissions.optJSONObject(playerName)?.optString(field).orEmpty().trim()
-                if (value.isNotBlank()) {
-                    val normalized = normalizePersianAnswer(value)
-                    val points = if ((counts[normalized] ?: 0) == 1) 10 else 5
-                    scores.put(playerName, scores.optInt(playerName) + points)
-                }
+                val points = if (value.isBlank()) 0 else if ((counts[normalizePersianAnswer(value)] ?: 0) == 1) 10 else 5
+                fieldScores.put(playerName, points)
+                scores.put(playerName, scores.optInt(playerName) + points)
             }
+            categoryScores.put(field, fieldScores)
         }
         var winner = ""
         var best = -1
@@ -370,7 +371,8 @@ class PartyXBackend(private val root: File) {
             else if (score == best) tied = true
         }
         if (tied) winner = ""
-        current.put("scores", scores).put("winner", winner).put("result", "round_complete")
+        current.put("scores", scores).put("categoryScores", categoryScores)
+            .put("winner", winner).put("result", "round_complete")
     }
 
     private fun builtInNameFamilyWords(): Map<String, Set<String>> {
@@ -2015,7 +2017,10 @@ class PartyXBackend(private val root: File) {
             val subs = gameState.optJSONObject("submissions") ?: JSONObject()
             val seconds = gameState.optInt("roundDurationSeconds",60).coerceIn(15,180)
             val now = System.currentTimeMillis()
-            if (subs.length() < players.length() && now - gameState.optLong("roundStartedAt",now) >= seconds * 1000L) {
+            val earlyFinishAt = gameState.optLong("earlyFinishAt", 0L)
+            val normalTimeout = now - gameState.optLong("roundStartedAt",now) >= seconds * 1000L
+            val earlyFinishDue = earlyFinishAt > 0L && now - earlyFinishAt >= 5000L
+            if (subs.length() < players.length() && (normalTimeout || earlyFinishDue)) {
                 val empty = JSONObject()
                 val verdict = JSONObject()
                 val keys = (state.optJSONObject("nameFamilyCategories") ?: JSONObject()).keys()
@@ -2053,6 +2058,7 @@ class PartyXBackend(private val root: File) {
             visibleState.put("currentTurn","")
                 .put("turnRemainingMs",(gameState.optLong("roundStartedAt",System.currentTimeMillis())+seconds*1000L-System.currentTimeMillis()).coerceAtLeast(0L))
                 .put("turnSeconds",seconds)
+                .put("earlyFinishRemainingMs", if (gameState.optLong("earlyFinishAt",0L) > 0L) (gameState.optLong("earlyFinishAt") + 5000L - System.currentTimeMillis()).coerceAtLeast(0L) else 0L)
             val active = JSONArray()
             val categories = state.optJSONObject("nameFamilyCategories") ?: JSONObject()
             val categoryKeys = categories.keys()
@@ -2573,7 +2579,7 @@ class PartyXBackend(private val root: File) {
             if (username != current.optString("drawer")) return@synchronized JSONObject().put("error", "only_drawer_can_advance")
             advanceDrawingTurn(current, players)
         }
-        if (game == "اسم و فامیل" && action.optString("type") == "submit_round") {
+        if (game == "اسم و فامیل" && action.optString("type") in setOf("submit_round", "finish_round")) {
             if (current.optString("result").isNotEmpty()) return@synchronized JSONObject().put("error", "game_finished")
             val submissions = current.optJSONObject("submissions") ?: JSONObject().also { current.put("submissions", it) }
             if (submissions.has(username)) return@synchronized JSONObject().put("error", "already_submitted")
@@ -2611,49 +2617,10 @@ class PartyXBackend(private val root: File) {
             val rawSubmissions = current.optJSONObject("rawSubmissions") ?: JSONObject().also { current.put("rawSubmissions", it) }
             rawSubmissions.put(username, JSONObject(incoming.toString()))
             submissions.put(username, answers)
-            if (submissions.length() >= players.length()) {
-                val scores = JSONObject()
-                for (field in fields) {
-                    val counts = HashMap<String, Int>()
-                    val keys = submissions.keys()
-                    while (keys.hasNext()) {
-                        val playerName = keys.next()
-                        val value = submissions.optJSONObject(playerName)?.optString(field)?.trim().orEmpty()
-                        if (value.isNotBlank()) {
-                            val normalized = normalizePersianAnswer(value)
-                            counts[normalized] = (counts[normalized] ?: 0) + 1
-                        }
-                    }
-                    val scored = submissions.keys()
-                    while (scored.hasNext()) {
-                        val playerName = scored.next()
-                        val value = submissions.optJSONObject(playerName)?.optString(field)?.trim().orEmpty()
-                        if (value.isNotBlank()) {
-                            val normalized = normalizePersianAnswer(value)
-                            val points = if ((counts[normalized] ?: 0) == 1) 10 else 5
-                            scores.put(playerName, scores.optInt(playerName) + points)
-                        }
-                    }
-                }
-                var winner = ""
-                var best = -1
-                var tiedForFirst = false
-                val scoreKeys = scores.keys()
-                while (scoreKeys.hasNext()) {
-                    val playerName = scoreKeys.next()
-                    val score = scores.optInt(playerName)
-                    if (score > best) {
-                        best = score
-                        winner = playerName
-                        tiedForFirst = false
-                    } else if (score == best) {
-                        tiedForFirst = true
-                    }
-                }
-                // A player wins only when their score is strictly higher than everyone else's.
-                if (tiedForFirst) winner = ""
-                current.put("scores", scores).put("winner", winner).put("result", "round_complete")
+            if (action.optString("type") == "finish_round") {
+                current.put("earlyFinishAt", System.currentTimeMillis()).put("earlyFinishBy", username)
             }
+            if (submissions.length() >= players.length()) completeTimedNameFamilyRound(current, players)
         }
         if (game == "اسم و فامیل" && action.optString("type") == "report_round_answers") {
             if (current.optString("result") != "round_complete") return@synchronized JSONObject().put("error", "game_not_finished")
