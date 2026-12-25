@@ -2131,12 +2131,23 @@ class PartyXBackend(private val root: File) {
                 save()
             }
         }
-        if (match.optString("game") == "نقاشی و حدس" && gameState.optString("result").isBlank() && !gameState.has("choiceWords")) {
-            val prompt = gameState.optString("word").ifBlank { DrawingGuessWords.all.random().also { gameState.put("word", it) } }
-            gameState.put("choiceWords", drawingChoices(prompt))
-            gameState.put("guesses", JSONObject())
-            gameState.put("correctGuessers", JSONArray())
-            save()
+        if (match.optString("game") == "نقاشی و حدس" && gameState.optString("result").isBlank()) {
+            val prompt = gameState.optString("word").ifBlank {
+                DrawingGuessWords.all.random().also { gameState.put("word", it) }
+            }
+            val existingChoices = gameState.optJSONArray("choiceWords")
+            val validChoices = existingChoices != null &&
+                existingChoices.length() == 10 &&
+                (0 until existingChoices.length()).map { existingChoices.optString(it) }.distinct().size == 10 &&
+                (0 until existingChoices.length()).any {
+                    normalizePersianAnswer(existingChoices.optString(it)) == normalizePersianAnswer(prompt)
+                }
+            if (!validChoices) {
+                gameState.put("choiceWords", drawingChoices(prompt))
+                gameState.put("guesses", JSONObject())
+                gameState.put("correctGuessers", JSONArray())
+                save()
+            }
         }
         if (match.optString("game") == "نقاشی و حدس" && gameState.optString("result").isBlank()) {
             val seconds = gameState.optInt("turnDurationSeconds", 60).coerceIn(15, 120)
