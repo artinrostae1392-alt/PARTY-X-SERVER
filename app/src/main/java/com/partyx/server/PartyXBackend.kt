@@ -1936,7 +1936,7 @@ class PartyXBackend(private val root: File) {
             .put("categoryHint", DrawingGuessWords.category(prompt))
             .put("guesses", JSONObject()).put("correctGuessers", JSONArray())
             .put("strokes", JSONArray()).put("reported", false).put("awarded", JSONArray())
-            .put("turnStartedAt", System.currentTimeMillis()).put("turnDurationSeconds", 60)
+            .put("turnStartedAt", 0L).put("turnDurationSeconds", 60)
             .put("canvasId", player(nextDrawer).optString("equippedDrawingCanvas", ""))
             .put("turnsCompleted", nextIndex)
     }
@@ -1991,7 +1991,7 @@ class PartyXBackend(private val root: File) {
                     .put("choiceWords", drawingChoices(prompt))
                     .put("guesses", JSONObject()).put("correctGuessers", JSONArray())
                     .put("strokes", JSONArray()).put("reported", false).put("awarded", JSONArray())
-                    .put("turnsCompleted", 0).put("turnDurationSeconds", 60).put("turnStartedAt", System.currentTimeMillis())
+                    .put("turnsCompleted", 0).put("turnDurationSeconds", 60).put("turnStartedAt", 0L)
                     .put("categoryHint", DrawingGuessWords.category(prompt)).put("canvasId", player(order.first()).optString("equippedDrawingCanvas", ""))
             } else if (selectedGame == "اونو") {
                 val deck = mutableListOf<String>()
@@ -2090,7 +2090,7 @@ class PartyXBackend(private val root: File) {
                     .put("letterCycleRemaining", remainingLetters.size)
                     .put("submissions", JSONObject()).put("scores", JSONObject()).put("winner", "")
                     .put("validation", JSONObject()).put("rawSubmissions", JSONObject()).put("botMessages", JSONArray())
-                    .put("roundStartedAt", System.currentTimeMillis())
+                    .put("roundStartedAt", 0L).put("roundReadyPlayers", JSONArray())
                     .put("roundDurationSeconds", state.getJSONObject("gameConfig").optInt("nameFamilyTurnSeconds",60).coerceIn(15,180))
             } else {
                 fresh.put("board", JSONArray().also { board -> repeat(if (selectedGame == "چهار در یک خط") 42 else 9) { board.put("") } })
@@ -2111,7 +2111,8 @@ class PartyXBackend(private val root: File) {
             val seconds = gameState.optInt("roundDurationSeconds",60).coerceIn(15,180)
             val now = System.currentTimeMillis()
             val earlyFinishAt = gameState.optLong("earlyFinishAt", 0L)
-            val normalTimeout = now - gameState.optLong("roundStartedAt",now) >= seconds * 1000L
+            val roundStartedAt = gameState.optLong("roundStartedAt", 0L)
+            val normalTimeout = roundStartedAt > 0L && now - roundStartedAt >= seconds * 1000L
             val earlyFinishDue = earlyFinishAt > 0L && now - earlyFinishAt >= 5000L
             if (subs.length() < players.length() && (normalTimeout || earlyFinishDue)) {
                 val empty = JSONObject()
@@ -2139,7 +2140,8 @@ class PartyXBackend(private val root: File) {
         }
         if (match.optString("game") == "نقاشی و حدس" && gameState.optString("result").isBlank()) {
             val seconds = gameState.optInt("turnDurationSeconds", 60).coerceIn(15, 120)
-            if (now - gameState.optLong("turnStartedAt", now) >= seconds * 1000L) {
+            val turnStartedAt = gameState.optLong("turnStartedAt", 0L)
+            if (turnStartedAt > 0L && now - turnStartedAt >= seconds * 1000L) {
                 advanceDrawingTurn(gameState, players)
                 save()
             }
@@ -2149,7 +2151,8 @@ class PartyXBackend(private val root: File) {
         if (match.optString("game") == "اسم و فامیل" && players.length() > 0) {
             val seconds = gameState.optInt("roundDurationSeconds",60)
             visibleState.put("currentTurn","")
-                .put("turnRemainingMs",(gameState.optLong("roundStartedAt",System.currentTimeMillis())+seconds*1000L-System.currentTimeMillis()).coerceAtLeast(0L))
+                .put("turnRemainingMs", if(gameState.optLong("roundStartedAt",0L) <= 0L) seconds*1000L else (gameState.optLong("roundStartedAt")+seconds*1000L-System.currentTimeMillis()).coerceAtLeast(0L))
+                .put("turnReady", gameState.optLong("roundStartedAt",0L) > 0L)
                 .put("turnSeconds",seconds)
                 .put("earlyFinishRemainingMs", if (gameState.optLong("earlyFinishAt",0L) > 0L) (gameState.optLong("earlyFinishAt") + 5000L - System.currentTimeMillis()).coerceAtLeast(0L) else 0L)
             val active = JSONArray()
@@ -2183,7 +2186,8 @@ class PartyXBackend(private val root: File) {
             val guesses = visibleState.optJSONObject("guesses") ?: JSONObject()
             visibleState.put("myGuess", guesses.optString(username, ""))
             visibleState.put("turnSeconds", gameState.optInt("turnDurationSeconds", 60))
-            visibleState.put("turnRemainingMs", (gameState.optLong("turnStartedAt", now) + gameState.optInt("turnDurationSeconds", 60) * 1000L - now).coerceAtLeast(0L))
+            visibleState.put("turnRemainingMs", if(gameState.optLong("turnStartedAt",0L) <= 0L) gameState.optInt("turnDurationSeconds",60)*1000L else (gameState.optLong("turnStartedAt") + gameState.optInt("turnDurationSeconds", 60) * 1000L - now).coerceAtLeast(0L))
+                .put("turnReady", gameState.optLong("turnStartedAt",0L) > 0L)
             visibleState.remove("guesses")
             visibleState.remove("events")
         }
@@ -2261,6 +2265,32 @@ class PartyXBackend(private val root: File) {
         val current = match.optJSONObject("gameState") ?: JSONObject()
             .put("board", JSONArray().put("").put("").put("").put("").put("").put("").put("").put("").put(""))
             .put("turn", "X").put("result", "").put("events", JSONArray()).also { match.put("gameState", it) }
+        if (action.optString("type") == "turn_ready") {
+            val now = System.currentTimeMillis()
+            when (game) {
+                "نقاشی و حدس" -> {
+                    if (username != current.optString("drawer")) return@synchronized JSONObject().put("error", "not_your_turn")
+                    if (current.optLong("turnStartedAt", 0L) <= 0L) current.put("turnStartedAt", now)
+                    match.put("gameState", current)
+                    save()
+                    return@synchronized JSONObject().put("success", true).put("turnReady", true)
+                }
+                "اسم و فامیل" -> {
+                    if (current.optString("result").isNotBlank()) return@synchronized JSONObject().put("error", "game_finished")
+                    val ready = current.optJSONArray("roundReadyPlayers") ?: JSONArray().also { current.put("roundReadyPlayers", it) }
+                    if ((0 until ready.length()).none { ready.optString(it) == username }) ready.put(username)
+                    val bots = match.optJSONArray("botPlayers") ?: JSONArray()
+                    for (i in 0 until bots.length()) if ((0 until ready.length()).none { ready.optString(it) == bots.optString(i) }) ready.put(bots.optString(i))
+                    val allReady = (0 until players.length()).all { i -> (0 until ready.length()).any { ready.optString(it) == players.optString(i) } }
+                    if (allReady && current.optLong("roundStartedAt", 0L) <= 0L) current.put("roundStartedAt", now)
+                    match.put("gameState", current)
+                    save()
+                    return@synchronized JSONObject().put("success", true).put("allReady", allReady)
+                        .put("roundStartedAt", current.optLong("roundStartedAt",0L))
+                }
+            }
+            return@synchronized JSONObject().put("error", "ready_not_supported")
+        }
         val leaveType = action.optString("type")
         val leftPlayers = current.optJSONObject("leftPlayers") ?: JSONObject().also { current.put("leftPlayers", it) }
         if (leaveType == "leave_match") {
