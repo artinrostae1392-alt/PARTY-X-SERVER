@@ -2275,6 +2275,11 @@ class PartyXBackend(private val root: File) {
                     save()
                     return@synchronized JSONObject().put("success", true).put("turnReady", true)
                 }
+                "منچ", "اونو" -> {
+                    val turnIndex = current.optInt("turnIndex", 0).coerceIn(0, players.length() - 1)
+                    if (players.optString(turnIndex) != username) return@synchronized JSONObject().put("error", "not_your_turn")
+                    return@synchronized JSONObject().put("success", true).put("turnReady", true)
+                }
                 "اسم و فامیل" -> {
                     if (current.optString("result").isNotBlank()) return@synchronized JSONObject().put("error", "game_finished")
                     val ready = current.optJSONArray("roundReadyPlayers") ?: JSONArray().also { current.put("roundReadyPlayers", it) }
