@@ -22,6 +22,7 @@ class UpdateHttpServer(private val updateDirectory: File) : NanoHTTPD("0.0.0.0",
     fun adminDailyOffers(key:String)=backend.adminDailyShopOffers(key)
     fun dashboardStats():JSONObject=backend.dashboardStats()
     fun adminPlayers():JSONObject=backend.adminPlayers()
+    fun adminLiveGames(key:String):JSONObject=backend.adminLiveGames(key)
     fun regeneratePlayerRecoveryCode(key:String,username:String):JSONObject=backend.adminRegenerateRecoveryCode(key,username)
     fun banPlayer(key:String,username:String,banned:Boolean,reason:String):JSONObject=backend.adminBanPlayer(key,username,banned,reason)
     fun deletePlayer(key:String,username:String):JSONObject=backend.adminDeletePlayer(key,username)
