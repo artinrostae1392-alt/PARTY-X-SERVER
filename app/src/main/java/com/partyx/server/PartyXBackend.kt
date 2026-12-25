@@ -2711,8 +2711,11 @@ class PartyXBackend(private val root: File) {
             if (current.optString("result").isNotEmpty()) return@synchronized JSONObject().put("error", "game_finished")
             val submissions = current.optJSONObject("submissions") ?: JSONObject().also { current.put("submissions", it) }
             if (submissions.has(username)) return@synchronized JSONObject().put("error", "already_submitted")
-            val roundSeconds = current.optInt("roundDurationSeconds",60)
-            if (System.currentTimeMillis()-current.optLong("roundStartedAt",System.currentTimeMillis()) >= roundSeconds*1000L)
+            val roundSeconds = current.optInt("roundDurationSeconds",60).coerceIn(15,180)
+            val roundStartedAt = current.optLong("roundStartedAt",0L)
+            if (roundStartedAt <= 0L)
+                return@synchronized JSONObject().put("error","round_not_started")
+            if (System.currentTimeMillis()-roundStartedAt >= roundSeconds*1000L)
                 return@synchronized JSONObject().put("error","round_expired")
             val incoming = action.optJSONObject("answers") ?: JSONObject()
             val fields = mutableListOf<String>()
