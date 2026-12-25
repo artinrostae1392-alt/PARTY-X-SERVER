@@ -659,6 +659,72 @@ class PartyXBackend(private val root: File) {
             .put("registeredUsers", state.getJSONObject("accounts").length())
     }
 
+    fun adminLiveGames(key: String): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val now = System.currentTimeMillis()
+        val rows = JSONArray()
+        val matches = state.optJSONObject("publicMatches") ?: JSONObject()
+        val keys = matches.keys()
+        while (keys.hasNext()) {
+            val id = keys.next()
+            val match = matches.optJSONObject(id) ?: continue
+            val players = match.optJSONArray("players") ?: JSONArray()
+            val gameState = match.optJSONObject("gameState") ?: JSONObject()
+            val result = gameState.optString("result")
+            val finished = match.optBoolean("settled", false) || result.isNotBlank()
+            val lastActivity = match.optLong("lastActivityAt", match.optLong("createdAt", now))
+            val fresh = now - lastActivity <= 45_000L
+            val status = when {
+                finished -> "finished"
+                fresh -> "live"
+                else -> "inactive"
+            }
+            val online = JSONArray()
+            val seen = match.optJSONObject("playerSeen") ?: JSONObject()
+            for (i in 0 until players.length()) {
+                val playerName = players.optString(i)
+                if (now - seen.optLong(playerName, 0L) <= 20_000L) online.put(playerName)
+            }
+            val bots = match.optJSONArray("botPlayers") ?: JSONArray()
+            for (i in 0 until bots.length()) if ((0 until online.length()).none { online.optString(it) == bots.optString(i) }) online.put(bots.optString(i))
+            val row = JSONObject()
+                .put("matchId", match.optString("matchId", id))
+                .put("game", match.optString("game", "بازی نامشخص"))
+                .put("players", JSONArray(players.toString()))
+                .put("playerCount", players.length())
+                .put("onlinePlayers", online)
+                .put("status", status)
+                .put("createdAt", match.optLong("createdAt", 0L))
+                .put("lastActivityAt", lastActivity)
+                .put("winner", gameState.optString("winner"))
+                .put("result", result)
+                .put("gameState", JSONObject(gameState.toString()))
+                .put("privateRoomCode", match.optString("privateRoomCode"))
+            rows.put(row)
+        }
+        val queues = JSONArray()
+        val queueMap = state.optJSONObject("publicQueues") ?: JSONObject()
+        val queueKeys = queueMap.keys()
+        while (queueKeys.hasNext()) {
+            val game = queueKeys.next()
+            val queue = queueMap.optJSONObject(game) ?: continue
+            val players = queue.optJSONArray("players") ?: JSONArray()
+            queues.put(JSONObject()
+                .put("game", game)
+                .put("players", JSONArray(players.toString()))
+                .put("playerCount", players.length())
+                .put("createdAt", queue.optLong("createdAt", 0L))
+                .put("countdown", queue.optLong("readyAt", 0L) > 0L))
+        }
+        JSONObject()
+            .put("success", true)
+            .put("serverTime", now)
+            .put("activeCount", (0 until rows.length()).count { rows.optJSONObject(it)?.optString("status") == "live" })
+            .put("totalMatches", rows.length())
+            .put("matches", rows)
+            .put("queues", queues)
+    }
+
     fun adminPlayers(): JSONObject = synchronized(lock) {
         val accounts = state.getJSONObject("accounts")
         val players = state.getJSONObject("players")
