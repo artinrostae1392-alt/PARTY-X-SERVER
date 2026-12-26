@@ -1410,8 +1410,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 "انتشار نسخه" -> {
-                    Text("انتشار نسخه جدید بازی", color=Gold, fontSize=23.sp, fontWeight=FontWeight.Bold)
-                    Text("فایل APK امضاشده PARTY X را انتخاب و اطلاعات نسخه را ثبت کن.", color=Cream.copy(alpha=.8f), fontSize=12.sp, modifier=Modifier.padding(top=6.dp,bottom=14.dp))
+                    Text("انتشار فایل بازی", color=Gold, fontSize=23.sp, fontWeight=FontWeight.Bold)
+                    Text("فایل APK امضاشدهٔ PARTY X را انتخاب کن، نسخه و توضیحات را وارد کن و آن را برای دریافت بازیکنان منتشر کن.", color=Cream.copy(alpha=.8f), fontSize=12.sp, modifier=Modifier.padding(top=6.dp,bottom=14.dp))
                     Surface(color=Color(0xFF202B35),shape=RoundedCornerShape(16.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.55f)),modifier=Modifier.fillMaxWidth().padding(bottom=12.dp)) {
                         Row(Modifier.fillMaxWidth().padding(13.dp),verticalAlignment=Alignment.CenterVertically) {
                             Icon(Icons.Default.History,null,tint=Gold,modifier=Modifier.size(25.dp))
@@ -1677,6 +1677,10 @@ class MainActivity : ComponentActivity() {
                                     Icon(Icons.Default.SportsEsports,null,modifier=Modifier.size(18.dp))
                                     Text("  باز کردن بازی",fontWeight=FontWeight.Bold)
                                 }
+                                OutlinedButton(onClick={page="انتشار نسخه"},modifier=Modifier.fillMaxWidth().padding(top=8.dp),shape=RoundedCornerShape(14.dp),colors=ButtonDefaults.outlinedButtonColors(contentColor=Gold)) {
+                                    Icon(Icons.Default.SystemUpdate,null,modifier=Modifier.size(18.dp))
+                                    Text("  انتشار فایل بازی (APK)",fontWeight=FontWeight.Bold)
+                                }
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(top=23.dp,bottom=3.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -1714,7 +1718,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.EmojiEvents,"لیدربورد",Color(0xFFE5BD65)){page="لیدربورد"}
-                                ServerTile(Icons.Default.SystemUpdate,"انتشار نسخه",Color(0xFF68A9D6)){page="انتشار نسخه"}
+                                ServerTile(Icons.Default.SystemUpdate,"انتشار فایل بازی",Color(0xFF68A9D6)){page="انتشار نسخه"}
                             }
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                                 ServerTile(Icons.Default.Tune,"تنظیمات بازی",Color(0xFFB9A1E8)){page="تنظیمات بازی"}
