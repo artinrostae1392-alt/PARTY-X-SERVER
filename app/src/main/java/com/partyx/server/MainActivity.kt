@@ -455,7 +455,7 @@ class MainActivity : ComponentActivity() {
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF171B22), Deep, Color(0xFF0D1015)))).padding(16.dp)) {
+        Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF171B22), Deep, Color(0xFF0D1015)))).windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
             Surface(
                 color=Color(0xFF171C24),
                 shape=RoundedCornerShape(23.dp),
@@ -1457,6 +1457,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 "انتشار نسخه" -> {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(bottom=12.dp)) {
                     Text("انتشار فایل بازی", color=Gold, fontSize=23.sp, fontWeight=FontWeight.Bold)
                     Text("فایل APK امضاشدهٔ PARTY X را انتخاب کن، نسخه و توضیحات را وارد کن و آن را برای دریافت بازیکنان منتشر کن.", color=Cream.copy(alpha=.8f), fontSize=12.sp, modifier=Modifier.padding(top=6.dp,bottom=14.dp))
                     Surface(color=Color(0xFF202B35),shape=RoundedCornerShape(16.dp),border=BorderStroke(1.dp,Gold.copy(alpha=.55f)),modifier=Modifier.fillMaxWidth().padding(bottom=12.dp)) {
@@ -1674,6 +1675,7 @@ class MainActivity : ComponentActivity() {
                     if(publishMessage.isNotBlank()) Text(publishMessage,color=if(publishMessage.startsWith("نسخه")) Color(0xFF63D68A) else Color(0xFFFF9C80),fontSize=12.sp,modifier=Modifier.padding(top=10.dp))
                     Text("نشانی دریافت در شبکه محلی: http://IP-گوشی:8787/update/latest.json",color=Cream.copy(alpha=.65f),fontSize=11.sp,modifier=Modifier.padding(top=16.dp))
                     Text("با روشن‌بودن کلید سرور، سرویس پیش‌زمینه پس از خروج از صفحه و قفل گوشی نیز اجرا می‌ماند و اعلان دائمی نشان می‌دهد. برای پایداری بیشتر، محدودیت باتری برنامه را بردار. خاموش‌کردن کلید، سرویس را متوقف می‌کند. دسترسی خارج از Wi‑Fi به مسیر عمومی امن نیاز دارد.",color=Cream.copy(alpha=.65f),fontSize=10.sp,modifier=Modifier.padding(top=8.dp))
+                    }
                     TextButton(onClick={page="خانه"}) { Text("بازگشت",color=Gold) }
                 }
                 else -> {
