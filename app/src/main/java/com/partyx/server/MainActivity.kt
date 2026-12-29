@@ -1504,37 +1504,67 @@ class MainActivity : ComponentActivity() {
                         val code = versionCode.toIntOrNull()
                         if(uri==null) publishMessage="ابتدا فایل APK را انتخاب کن."
                         else if(code==null || code<1 || versionName.isBlank()) publishMessage="شماره نسخه معتبر نیست."
+                        else if(!running) publishMessage="ابتدا سرور را روشن کن تا انتشار روی آدرس به‌روزرسانی فعال شود."
                         else {
+                            val dir=File(context.filesDir,"updates").apply{mkdirs()}
+                            val temp=File(dir,"release-upload.tmp.apk")
                             try {
-                                val dir=File(context.filesDir,"updates").apply{mkdirs()}
-                                val temp=File(dir,"latest.apk.tmp")
                                 context.contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { output -> input.copyTo(output) } } ?: error("فایل قابل خواندن نیست")
-                                val target=File(dir,"latest.apk")
-                                if(target.exists()) target.delete()
-                                if(!temp.renameTo(target)) error("ذخیره فایل APK ناموفق بود")
-                                val archive=File(dir,"release-"+code+".apk")
-                                target.copyTo(archive,overwrite=true)
-                                val manifest=JSONObject().put("versionName",versionName.trim()).put("versionCode",code).put("topic",releaseTopic.trim()).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("apkPath","/update/latest.apk")
-                                File(dir,"latest.json").writeText(manifest.toString(),Charsets.UTF_8)
+                                if(!temp.isFile || temp.length()<1024L) error("فایل انتخاب‌شده APK معتبر یا کامل نیست.")
+                                val packageInfo=context.packageManager.getPackageArchiveInfo(temp.absolutePath,0) ?: error("اندروید نتوانست اطلاعات APK را بخواند.")
+                                if(packageInfo.packageName!="com.partyx.app") error("این فایل متعلق به برنامه PARTY X نیست.")
+                                val apkCode=if(android.os.Build.VERSION.SDK_INT>=28) packageInfo.longVersionCode.toInt() else packageInfo.versionCode
+                                val apkName=packageInfo.versionName.orEmpty()
+                                if(apkCode!=code) error("کد نسخهٔ داخل APK ($apkCode) با کد واردشده ($code) یکسان نیست.")
+                                if(apkName.isNotBlank() && apkName!=versionName.trim()) error("نام نسخهٔ داخل APK ($apkName) با نام واردشده یکسان نیست.")
                                 val historyFile=File(dir,"releases.json")
                                 val history=try{if(historyFile.isFile) JSONArray(historyFile.readText()) else JSONArray()}catch(_:Exception){JSONArray()}
+                                val highest=(0 until history.length()).mapNotNull{history.optJSONObject(it)?.optInt("versionCode")}.maxOrNull() ?: 0
+                                if(code<=highest) error("کد نسخه باید از آخرین نسخهٔ ثبت‌شده ($highest) بزرگ‌تر باشد.")
+                                val digest=java.security.MessageDigest.getInstance("SHA-256")
+                                temp.inputStream().use { input -> val buffer=ByteArray(8192); while(true){val count=input.read(buffer); if(count<0) break; digest.update(buffer,0,count)} }
+                                val sha256=digest.digest().joinToString("") { "%02x".format(it) }
+                                val archive=File(dir,"release-"+code+".apk")
+                                if(archive.exists()) error("آرشیو این کد نسخه از قبل وجود دارد؛ کد نسخهٔ تازه انتخاب کن.")
+                                temp.copyTo(archive,overwrite=false)
+                                val latest=File(dir,"latest.apk")
+                                val staged=File(dir,"latest.apk.new")
+                                archive.copyTo(staged,overwrite=true)
+                                val backup=File(dir,"latest.apk.previous")
+                                if(backup.exists()) backup.delete()
+                                if(latest.exists() && !latest.renameTo(backup)) error("نسخهٔ فعال فعلی قابل پشتیبان‌گیری نیست.")
+                                if(!staged.renameTo(latest)) {
+                                    if(backup.exists()) backup.renameTo(latest)
+                                    error("جایگزینی فایل فعال ناموفق بود؛ نسخهٔ قبلی بازیابی شد.")
+                                }
+                                val manifest=JSONObject().put("versionName",apkName.ifBlank{versionName.trim()}).put("versionCode",apkCode).put("packageName",packageInfo.packageName).put("topic",releaseTopic.trim()).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("apkPath","/update/latest.apk").put("sha256",sha256).put("sizeBytes",archive.length()).put("publishedAt",System.currentTimeMillis())
+                                val manifestTemp=File(dir,"latest.json.new")
+                                manifestTemp.writeText(manifest.toString(),Charsets.UTF_8)
+                                val manifestTarget=File(dir,"latest.json")
+                                if(!manifestTemp.renameTo(manifestTarget)) error("فایل اطلاعات نسخه منتشر نشد؛ فایل APK جدید آماده است اما manifest باید بررسی شود.")
                                 val updated=JSONArray()
                                 for(i in 0 until history.length()){
                                     val row=history.optJSONObject(i)?:continue
-                                    if(row.optInt("versionCode")!=code) {
-                                        row.put("active",false)
-                                        updated.put(row)
-                                    }
+                                    row.put("active",false)
+                                    updated.put(row)
                                 }
-                                updated.put(JSONObject().put("versionName",versionName.trim()).put("versionCode",code).put("topic",releaseTopic.trim()).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("active",true).put("apkFile",archive.name).put("publishedAt",System.currentTimeMillis()))
-                                historyFile.writeText(updated.toString(),Charsets.UTF_8)
+                                updated.put(JSONObject().put("versionName",apkName.ifBlank{versionName.trim()}).put("versionCode",apkCode).put("topic",releaseTopic.trim()).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("active",true).put("apkFile",archive.name).put("sha256",sha256).put("sizeBytes",archive.length()).put("publishedAt",System.currentTimeMillis()))
+                                val historyTemp=File(dir,"releases.json.new")
+                                historyTemp.writeText(updated.toString(),Charsets.UTF_8)
+                                val historyTarget=File(dir,"releases.json")
+                                if(historyTarget.exists() && !historyTarget.delete()) error("تاریخچهٔ نسخه‌ها قابل جایگزینی نیست.")
+                                if(!historyTemp.renameTo(historyTarget)) error("ذخیرهٔ تاریخچهٔ نسخه‌ها ناموفق بود.")
+                                if(backup.exists()) backup.delete()
                                 publishedVersions=(0 until updated.length()).mapNotNull{updated.optJSONObject(it)}.reversed()
-                                publishMessage="نسخه "+versionName.trim()+" منتشر و در تاریخچه ذخیره شد."
+                                selectedApk=null
+                                selectedName="فایلی انتخاب نشده"
+                                publishMessage="نسخه $apkName (کد $apkCode) روی سرور منتشر شد؛ SHA-256 ثبت شد."
                             } catch(e:Exception) {
+                                temp.delete()
                                 publishMessage="انتشار ناموفق بود: ${e.message ?: "خطای ناشناخته"}"
                             }
                         }
-                    },modifier=Modifier.fillMaxWidth().padding(top=14.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("ثبت و انتشار نسخه",fontWeight=FontWeight.Bold) }
+                    },modifier=Modifier.fillMaxWidth().padding(top=14.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("بررسی و انتشار روی سرور",fontWeight=FontWeight.Bold) }
                     Text("تاریخچه نسخه‌های منتشرشده",color=Gold,fontSize=18.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=22.dp,bottom=8.dp))
                     if(publishedVersions.isEmpty()) Text("هنوز نسخه‌ای در تاریخچه ثبت نشده است.",color=MutedColor,fontSize=11.sp)
                     publishedVersions.forEach { release ->
