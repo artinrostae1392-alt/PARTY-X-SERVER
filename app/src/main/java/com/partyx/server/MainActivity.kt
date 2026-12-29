@@ -225,51 +225,98 @@ class MainActivity : ComponentActivity() {
     var resetConfirm by remember { mutableStateOf("") }
     var resetPhrase by remember { mutableStateOf("") }
 
+    val offlineQueueLock = remember { Any() }
+
+    fun readOfflineQueue(file: File): JSONArray? {
+        if (!file.isFile) return JSONArray()
+        return try {
+            JSONArray(file.readText(Charsets.UTF_8))
+        } catch (_: Exception) {
+            val backup = File(context.filesDir, "pending-admin-actions.corrupt-${System.currentTimeMillis()}.json")
+            val preserved = file.renameTo(backup)
+            adminMessage = if (preserved) {
+                "صف عملیات خراب بود؛ نسخهٔ اصلی برای بررسی در فایل پشتیبان نگه‌داری شد."
+            } else {
+                "صف عملیات قابل‌خواندن نیست و پشتیبان‌گیری آن ناموفق بود؛ فایل دست‌نخورده باقی ماند."
+            }
+            null
+        }
+    }
+
+    fun writeOfflineQueue(file: File, queue: JSONArray): Boolean {
+        val temp = File(context.filesDir, "pending-admin-actions.tmp")
+        return try {
+            temp.writeText(queue.toString(), Charsets.UTF_8)
+            if (temp.renameTo(file)) true else {
+                temp.delete()
+                false
+            }
+        } catch (_: Exception) {
+            temp.delete()
+            false
+        }
+    }
+
     fun queueOfflineAction(action: JSONObject) {
-        val file = File(context.filesDir, "pending-admin-actions.json")
-        val queue = try { if (file.isFile) JSONArray(file.readText()) else JSONArray() } catch (_: Exception) { JSONArray() }
-        queue.put(action)
-        file.writeText(queue.toString(), Charsets.UTF_8)
+        synchronized(offlineQueueLock) {
+            val file = File(context.filesDir, "pending-admin-actions.json")
+            val queue = readOfflineQueue(file) ?: return
+            queue.put(action)
+            adminMessage = if (writeOfflineQueue(file, queue)) {
+                "عملیات در صف ذخیره شد و پس از اتصال سرور اجرا می‌شود."
+            } else {
+                "ذخیرهٔ عملیات ناموفق بود؛ دوباره تلاش کن. فایل قبلی حفظ شده است."
+            }
+        }
     }
 
     fun applyOfflineActions(server: UpdateHttpServer) {
-        val file = File(context.filesDir, "pending-admin-actions.json")
-        if (!file.isFile) return
-        val queue = try { JSONArray(file.readText()) } catch (_: Exception) { JSONArray() }
-        val failed = JSONArray()
-        for (i in 0 until queue.length()) {
-            val item = queue.optJSONObject(i) ?: continue
-            try {
-                when (item.optString("type")) {
-                    "add_endpoint" -> {
-                        val result = server.addOfficialEndpoint(server.adminKey(), item.optString("value"))
-                        if (!result.optBoolean("success")) failed.put(item)
-                    }
-                    "remove_endpoint" -> {
-                        val result = server.removeOfficialEndpoint(server.adminKey(), item.optString("value"))
-                        if (!result.optBoolean("success")) failed.put(item)
-                    }
-                    "game_config" -> {
-                        val result = server.updateGameConfig(item.optJSONObject("value") ?: JSONObject())
-                        if (!result.optBoolean("success")) failed.put(item)
-                    }
-                    "reward_create" -> if (server.createReward(item.optInt("coins"), item.optString("code"), item.optInt("maxPeople"), item.optInt("usesPerPerson",1)).has("error")) failed.put(item)
-                    "reward_deactivate" -> if (!server.deactivateReward(item.optString("code")).optBoolean("success")) failed.put(item)
-                    "reward_block" -> if (!server.temporarilyBlockReward(item.optString("code"),item.optInt("minutes")).optBoolean("success")) failed.put(item)
-                    "support_message" -> if (!server.sendOfficialSupportMessage(server.adminKey(),item.optString("recipient"),item.optString("message")).optBoolean("success")) failed.put(item)
-                    "resolve_report" -> if (!server.resolveReport(server.adminKey(),item.optString("id")).optBoolean("success")) failed.put(item)
-                    "ban_player" -> if (!server.banPlayer(server.adminKey(),item.optString("username"),item.optBoolean("banned"),item.optString("reason")).optBoolean("success")) failed.put(item)
-                    "warn_player" -> if (!server.warnPlayer(server.adminKey(),item.optString("username"),item.optString("message")).optBoolean("success")) failed.put(item)
-                    "grant_coins" -> if (server.grantCoins(item.optString("username"),item.optInt("amount")).has("error")) failed.put(item)
-                    "grant_gems" -> if (server.grantGems(item.optString("username"),item.optInt("amount")).has("error")) failed.put(item)
-                    "grant_item" -> if (server.grantItem(item.optString("username"),item.optString("itemId")).has("error")) failed.put(item)
-                    "reset_leaderboard" -> if (!server.resetLeaderboard().optBoolean("success")) failed.put(item)
-                    "reset_purchases" -> if (!server.resetPurchases(server.adminKey()).optBoolean("success")) failed.put(item)
-                    "reset_whole_game" -> if (!server.resetWholeGame(server.adminKey()).optBoolean("success")) failed.put(item)
+        synchronized(offlineQueueLock) {
+            val file = File(context.filesDir, "pending-admin-actions.json")
+            if (!file.isFile) return
+            val queue = readOfflineQueue(file) ?: return
+            val failed = JSONArray()
+            for (i in 0 until queue.length()) {
+                val raw = queue.opt(i)
+                val item = queue.optJSONObject(i)
+                if (item == null) {
+                    failed.put(raw)
+                    continue
                 }
-            } catch (_: Exception) { failed.put(item) }
+                try {
+                    var succeeded = true
+                    when (item.optString("type")) {
+                        "add_endpoint" -> succeeded = server.addOfficialEndpoint(server.adminKey(), item.optString("value")).optBoolean("success")
+                        "remove_endpoint" -> succeeded = server.removeOfficialEndpoint(server.adminKey(), item.optString("value")).optBoolean("success")
+                        "game_config" -> succeeded = server.updateGameConfig(item.optJSONObject("value") ?: JSONObject()).optBoolean("success")
+                        "reward_create" -> succeeded = !server.createReward(item.optInt("coins"), item.optString("code"), item.optInt("maxPeople"), item.optInt("usesPerPerson", 1)).has("error")
+                        "reward_deactivate" -> succeeded = server.deactivateReward(item.optString("code")).optBoolean("success")
+                        "reward_block" -> succeeded = server.temporarilyBlockReward(item.optString("code"), item.optInt("minutes")).optBoolean("success")
+                        "support_message" -> succeeded = server.sendOfficialSupportMessage(server.adminKey(), item.optString("recipient"), item.optString("message")).optBoolean("success")
+                        "resolve_report" -> succeeded = server.resolveReport(server.adminKey(), item.optString("id")).optBoolean("success")
+                        "ban_player" -> succeeded = server.banPlayer(server.adminKey(), item.optString("username"), item.optBoolean("banned"), item.optString("reason")).optBoolean("success")
+                        "warn_player" -> succeeded = server.warnPlayer(server.adminKey(), item.optString("username"), item.optString("message")).optBoolean("success")
+                        "grant_coins" -> succeeded = !server.grantCoins(item.optString("username"), item.optInt("amount")).has("error")
+                        "grant_gems" -> succeeded = !server.grantGems(item.optString("username"), item.optInt("amount")).has("error")
+                        "grant_item" -> succeeded = !server.grantItem(item.optString("username"), item.optString("itemId")).has("error")
+                        "reset_leaderboard" -> succeeded = server.resetLeaderboard().optBoolean("success")
+                        "reset_purchases" -> succeeded = server.resetPurchases(server.adminKey()).optBoolean("success")
+                        "reset_whole_game" -> succeeded = server.resetWholeGame(server.adminKey()).optBoolean("success")
+                        else -> succeeded = false
+                    }
+                    if (!succeeded) failed.put(item)
+                } catch (_: Exception) {
+                    failed.put(item)
+                }
+            }
+            if (failed.length() == 0) {
+                if (!file.delete()) adminMessage = "صف عملیات اجرا شد، اما پاک‌سازی فایل صف انجام نشد."
+            } else if (!writeOfflineQueue(file, failed)) {
+                adminMessage = "برخی عملیات اجرا نشدند و ذخیرهٔ صف باقی‌مانده ناموفق بود؛ فایل قبلی حفظ شده است."
+            } else {
+                adminMessage = "${failed.length()} عملیات برای تلاش بعدی در صف باقی ماند."
+            }
         }
-        if (failed.length() == 0) file.delete() else file.writeText(failed.toString(), Charsets.UTF_8)
     }
 
     LaunchedEffect(page, running, httpServer) {
