@@ -155,7 +155,9 @@ class PartyXBackend(private val root: File) {
         if (id.isBlank() || title.isBlank()) return@synchronized JSONObject().put("error", "invalid_category")
         val categories = state.getJSONObject("nameFamilyCategories")
         val old = categories.optJSONObject(id) ?: JSONObject()
-        categories.put(id, old.put("title", title).put("enabled", enabled).put("builtInEnabled", builtInEnabled ?: old.optBoolean("builtInEnabled", true)))
+        val hasBuiltInWords = builtInNameFamilyWords()[id].orEmpty().isNotEmpty()
+        val useBuiltInWords = builtInEnabled ?: (old.optBoolean("builtInEnabled", false) || hasBuiltInWords)
+        categories.put(id, old.put("title", title).put("enabled", enabled).put("builtInEnabled", useBuiltInWords))
         save()
         JSONObject().put("success", true).put("categories", JSONObject(categories.toString()))
     }
@@ -400,8 +402,29 @@ class PartyXBackend(private val root: File) {
                     "food" to setOf("آش انار","آش جو","آش ماست","آش گندم","اشکنه","باقلوا","بامیه","بستنی سنتی","بورانی","پوره سیب‌زمینی","پیتزا مخلوط","خوراک مرغ","خورش آلو","خورش قیمه","رولت","سوسیس","سمبوسه","شیر برنج","عدس‌پلو","کباب تابه‌ای","کوفته","ماهی","میرزا قاسمی","نان جو","نان فطیر","نخودآب","هویج‌پلو","یخنی"),
                     "animal" to setOf("آفتاب‌ماهی","بزمجه","بوفالو","پلیکان","تشی","جگوار","خرس قطبی","سوسمار","شترمرغ","طاووس","عقرب","قاقم","کبک","کوسه","گراز","گورکن","مار آبی","مار کبرا","مرغابی","مرغ مگس‌خوار","میمون رزوس","هدهد","یاک","یوز آسیایی")
                 )
-        return dictionaries.keys.associateWith { field ->
-            dictionaries[field].orEmpty() + expandedDictionary[field].orEmpty() + extraDictionary[field].orEmpty()
+        val supplementalDictionary = mapOf(
+            "name" to setOf("آرمین","آرزو","آریانا","آدرینا","آبتین","ارغوان","افشین","البرز","امید","ایلیا","بردیا","بهار","پارمیس","پریسا","پوریا","تهمینه","ثریا","ثنا","جیران","دلارام","رادین","رعنا","زهره","ژاله","ژینا","ژیلا","ساغر","سپیده","سروش","شهراد","شهرزاد","ضحی","ضیا","ظفر","عارف","علی","عسل","غزل","غزاله","غلام","فریبا","فرزانه","فرناز","قاسم","قباد","قهرمان","کاوه","کیارش","گیتی","مهران","مهشید","نوشین","هژیر","وحید","ویدا","یاس","یاسمن"),
+            "surname" to setOf("آهنگر","آزاد","ارجمند","اشرفی","افشار","اکبری‌نیا","باقری‌پور","پارسا","پارسایی","پورحسین","جعفری‌پور","جهانگیری","چگینی","حکیمی","خوشنام","ذاکری","ذوالفقاری","راد","رسولی","زینلی","سپهری","شجاعی","صالحی","عباسی","عسگری","ثقفی","ثابتی","ضیایی","ظفری","غیاثی","فدایی","قاسمی","قربانی","کمالی","کیانی","گرامی","نیک‌خواه","هاشمیان","یاری","یوسفی","ولی‌زاده"),
+            "city" to setOf("آباده","آذرشهر","بافق","بانه","برازجان","بروجن","بندرماهشهر","بوکان","تفرش","جاجرم","چالوس","چابهار","خاش","داراب","رامهرمز","سراب","سپیدان","فومن","قوچان","قائن","گچساران","لردگان","مبارکه","نهاوند","هشتگرد","هریس","ماکو","میناب","مرند","شوشتر","کنگان","ورامین","یزد","ژنو","عسلویه","عجب‌شیر","غرق‌آباد","ضیاءآباد","ظفرآباد"),
+            "country" to setOf("آلبانی","آنگولا","اتیوپی","ازبکستان","السالوادور","اکوادور","پاکستان","پرو","پاراگوئه","تانزانیا","تونس","جمهوری چک","چاد","چین","کرواسی","کاستاریکا","لائوس","لتونی","لیتوانی","مالت","موناکو","موریس","میانمار","نیکاراگوئه","پاپوآ گینه نو","سنگال","سریلانکا","ساحل عاج","فنلاند","مقدونیه شمالی","قبرس","قطر","قرقیزستان","عراق","عمان","عربستان","غنا","ویتنام","یونان","ژاپن"),
+            "food" to setOf("آش انار","آش جو","آش ماست","آش گندم","اشکنه","باقلوا","بامیه","بستنی سنتی","بورانی","پوره سیب‌زمینی","پیتزا مخلوط","خوراک مرغ","خورش آلو","خورش قیمه","رولت","سوسیس","سمبوسه","شیر برنج","عدس‌پلو","کباب تابه‌ای","کوفته","ماهی","میرزا قاسمی","نان جو","نان فطیر","نخودآب","هویج‌پلو","یخنی","ثرید","ذرت","ژله","غوره","قیمه","قورمه‌سبزی","عدسی","عسل","چلوکباب","وافل"),
+            "animal" to setOf("آفتاب‌ماهی","بزمجه","بوفالو","پلیکان","تشی","جگوار","خرس قطبی","سوسمار","شترمرغ","طاووس","عقرب","قاقم","کبک","کوسه","گراز","گورکن","مار آبی","مار کبرا","مرغابی","مرغ مگس‌خوار","میمون رزوس","هدهد","یاک","یوز آسیایی","چیتا","پاندا","قاطر","قو","عقاب","غزال","غاز","ژاکو"),
+            "body" to setOf("ابرو","استخوان","بازو","بینی","پا","پاشنه","پوست","پهلو","پیشانی","چشم","چانه","دندان","دست","دهان","زانو","زبان","سر","شانه","شکم","صورت","فک","گردن","گوش","قلب","کبد","کلیه","کمر","مغز","مچ","مو","ناخن","ناف","لب","لثه","ران","ریه","آرنج","پلک","تاندون","حنجره","خون","دنده","رگ","ستون فقرات","عصب","عضله","معده","مثانه","وِرید"),
+            "object" to setOf("آینه","آبکش","اتو","بخاری","بطری","بشقاب","پتو","پنکه","چراغ","چمدان","چاقو","چتر","چنگال","جارو","جعبه","دفتر","در","دستمال","رادیو","زنگ","سبد","سطل","ساعت","قاب","قاشق","قفل","کتاب","کتری","لیوان","میز","مبل","مداد","نردبان","یخچال","قابلمه","گوشی","لپ‌تاپ","ذره‌بین","ژتون","ظرف","فنجان","کوله‌پشتی"),
+            "color" to setOf("آبی","ارغوانی","بنفش","برنزی","خاکستری","خردلی","زرد","سبز","سفید","سیاه","شتری","فیروزه‌ای","قرمز","قهوه‌ای","کرم","گلبهی","نارنجی","نیلی","یشمی","لاجوردی","طلایی","نقره‌ای","مسی","صورتی","زیتونی","زرشکی","عنابی","غازی؟"),
+            "fruit" to setOf("آلبالو","آناناس","انار","انگور","به","پرتقال","توت","توت‌فرنگی","خرمالو","خرما","خربزه","زردآلو","سیب","شلیل","طالبی","لیمو","نارنگی","هلو","هندوانه","گلابی","کیوی","موز","نارگیل","انجیر","ازگیل","تمشک","زغال‌اخته","بلوبری","گیلاس","انبه","پاپایا","پسته"),
+            "flower" to setOf("آفتابگردان","ارکیده","بنفشه","بهارنارنج","پامچال","پیچک","داوودی","رز","زنبق","سنبل","شب‌بو","شقایق","لاله","مریم","نرگس","نیلوفر","یاس","یاسمن","میخک","گل محمدی","گل ختمی","ژربرا","چمن"),
+            "job" to setOf("آرایشگر","آهنگر","آشپز","آتش‌نشان","بازیگر","باغبان","بنا","برنامه‌نویس","پزشک","پرستار","پلیس","پستچی","تعمیرکار","خیاط","راننده","روانشناس","روزنامه‌نگار","زرگر","سرباز","معلم","مهندس","نانوا","نجار","وکیل","دامپزشک","عکاس","نقاش","مترجم","فروشنده","قاضی","غواص","کارمند","کشاورز","مکانیک"),
+            "sport" to setOf("بسکتبال","فوتبال","والیبال","کشتی","شنا","تنیس","بدمینتون","بوکس","ژیمناستیک","شطرنج","دوچرخه‌سواری","دوومیدانی","تیراندازی","اسکی","اسکیت","کاراته","تکواندو","جودو","وزنه‌برداری","هندبال","قایقرانی","چوگان","گلف","غواصی"),
+            "vehicle" to setOf("اتوبوس","آمبولانس","اسکوتر","اتومبیل","بالگرد","بنز","تراکتور","تریلی","تاکسی","قطار","قایق","کشتی","کامیون","موتور","مینی‌بوس","هواپیما","هلیکوپتر","ون","واگن","دوچرخه","زیردریایی","ماشین آتش‌نشانی","چرخ‌دستی"),
+            "clothing" to setOf("آستین","بارانی","بلوز","پالتو","پیراهن","جوراب","جلیقه","چادر","چکمه","دامن","روسری","شال","شلوار","کفش","کلاه","کت","مانتو","مقنعه","لباس","دستکش","عبا","کراوات","کاپشن","ژاکت"),
+            "tool" to setOf("آچار","اره","انبردست","بیل","پیچ‌گوشتی","چکش","دریل","دم‌باریک","رنده","سوهان","سیم‌چین","فرغون","فازمتر","گیره","متر","مته","نردبان","میخ","میخ‌کش","واشر","هویه","قیچی","چاقو"),
+            "book" to setOf("آوای وحش","بینوایان","بابا لنگ دراز","بوف کور","شازده کوچولو","کلیله و دمنه","گلستان","بوستان","مثنوی معنوی","شاهنامه","سمفونی مردگان","سووشون","چشم‌هایش","مدیر مدرسه","قصه‌های مجید","جزیره گنج","هری پاتر","هملت","دن کیشوت","صد سال تنهایی","پیرمرد و دریا","چراغ‌ها را من خاموش می‌کنم","کلیدر"),
+            "movie" to setOf("آژانس شیشه‌ای","جدایی نادر از سیمین","درباره الی","فروشنده","ابد و یک روز","متری شیش و نیم","مارمولک","اخراجی‌ها","بچه‌های آسمان","شهر موش‌ها","کلاه قرمزی","هری پاتر","ارباب حلقه‌ها","تایتانیک","آواتار","شیرشاه","در جستجوی نمو","داستان اسباب‌بازی","عصر یخبندان","ماتریکس","میان‌ستاره‌ای","تلقین","گلادیاتور","ژاندارک")
+        )
+        return (dictionaries.keys + supplementalDictionary.keys).associateWith { field ->
+            dictionaries[field].orEmpty() + expandedDictionary[field].orEmpty() +
+                extraDictionary[field].orEmpty() + supplementalDictionary[field].orEmpty()
         }
     }
 
@@ -2165,6 +2188,9 @@ class PartyXBackend(private val root: File) {
                 .put("turnRemainingMs", if(gameState.optLong("roundStartedAt",0L) <= 0L) seconds*1000L else (gameState.optLong("roundStartedAt")+seconds*1000L-System.currentTimeMillis()).coerceAtLeast(0L))
                 .put("turnReady", gameState.optLong("roundStartedAt",0L) > 0L)
                 .put("turnSeconds",seconds)
+                .put("myRawSubmission", JSONObject(gameState.optJSONObject("rawSubmissions")?.optJSONObject(username)?.toString() ?: "{}"))
+                .put("myAcceptedSubmission", JSONObject(gameState.optJSONObject("submissions")?.optJSONObject(username)?.toString() ?: "{}"))
+                .put("myValidation", JSONObject(gameState.optJSONObject("validation")?.optJSONObject(username)?.toString() ?: "{}"))
                 .put("earlyFinishRemainingMs", if (gameState.optLong("earlyFinishAt",0L) > 0L) (gameState.optLong("earlyFinishAt") + 5000L - System.currentTimeMillis()).coerceAtLeast(0L) else 0L)
             val active = JSONArray()
             val categories = state.optJSONObject("nameFamilyCategories") ?: JSONObject()
@@ -2195,7 +2221,12 @@ class PartyXBackend(private val root: File) {
         if (match.optString("game") == "نقاشی و حدس") {
             if (username != visibleState.optString("drawer")) visibleState.remove("word")
             val guesses = visibleState.optJSONObject("guesses") ?: JSONObject()
-            visibleState.put("myGuess", guesses.optString(username, ""))
+            val myGuessIndex = guesses.optInt(username, -1)
+            visibleState.put("myGuess", if (myGuessIndex >= 0) visibleState.optJSONArray("choiceWords")?.optString(myGuessIndex).orEmpty() else "")
+                .put("alreadyGuessed", guesses.has(username))
+                .put("myGuessIndex", myGuessIndex)
+                .put("guessCount", guesses.length())
+                .put("guesserCount", (players.length() - 1).coerceAtLeast(0))
             visibleState.put("turnSeconds", gameState.optInt("turnDurationSeconds", 60))
             visibleState.put("turnRemainingMs", if(gameState.optLong("turnStartedAt",0L) <= 0L) gameState.optInt("turnDurationSeconds",60)*1000L else (gameState.optLong("turnStartedAt") + gameState.optInt("turnDurationSeconds", 60) * 1000L - now).coerceAtLeast(0L))
                 .put("turnReady", gameState.optLong("turnStartedAt",0L) > 0L)
@@ -2830,6 +2861,7 @@ class PartyXBackend(private val root: File) {
             if (word.isBlank() || current.optString("result").isNotEmpty())
                 return@synchronized JSONObject().put("error", "game_finished")
             val letter = action.optString("letter").trim().take(1)
+                .replace("ي", "ی").replace("ى", "ی").replace("ك", "ک")
             if (letter.isBlank()) return@synchronized JSONObject().put("error", "invalid_letter")
             val used = current.optJSONArray("usedLetters") ?: JSONArray().also { current.put("usedLetters", it) }
             for (i in 0 until used.length()) if (used.optString(i) == letter)
@@ -2938,11 +2970,12 @@ class PartyXBackend(private val root: File) {
             val correctCounts = JSONObject()
             val coinRewards = JSONObject()
             val updatedProfiles = JSONArray()
-            val playerKeys = rawAll.keys()
-            var highest = -1
-            val leaders = JSONArray()
-            while (playerKeys.hasNext()) {
-                val playerName = playerKeys.next()
+            val allPlayers = match.optJSONArray("players") ?: JSONArray()
+            val finalWinner = gameState.optString("winner").takeIf { candidate ->
+                candidate.isNotBlank() && (0 until allPlayers.length()).any { allPlayers.optString(it) == candidate }
+            } ?: ""
+            for (i in 0 until allPlayers.length()) {
+                val playerName = allPlayers.optString(i)
                 val raw = rawAll.optJSONObject(playerName) ?: JSONObject()
                 val verdicts = validationAll.optJSONObject(playerName) ?: JSONObject()
                 var correct = 0
@@ -2952,17 +2985,10 @@ class PartyXBackend(private val root: File) {
                     if (raw.optString(field).isNotBlank() && verdicts.optString(field) == "valid") correct++
                 }
                 correctCounts.put(playerName, correct)
-                if (correct > highest) { highest = correct; leaders.put(playerName) }
-                else if (correct == highest) leaders.put(playerName)
-            }
-            val allPlayers = match.optJSONArray("players") ?: JSONArray()
-            for (i in 0 until allPlayers.length()) {
-                val playerName = allPlayers.optString(i)
                 val bots = match.optJSONArray("botPlayers") ?: JSONArray()
                 if ((0 until bots.length()).any { bots.optString(it) == playerName }) continue
-                val correct = correctCounts.optInt(playerName, 0)
-                val leader = (0 until leaders.length()).any { leaders.optString(it) == playerName }
-                val reward = correct * 2 + if (leader && highest > 0) 5 else 0
+                val isWinner = finalWinner.isNotBlank() && playerName == finalWinner
+                val reward = correct * 2 + if (isWinner) 5 else 0
                 val account = player(playerName)
                 account.put("coins", account.optInt("coins") + reward)
                 account.put("xp", account.optInt("xp") + correct * 2)
@@ -2970,7 +2996,6 @@ class PartyXBackend(private val root: File) {
                 coinRewards.put(playerName, reward)
                 updatedProfiles.put(JSONObject(account.toString()))
             }
-            val finalWinner = if (leaders.length() == 1) leaders.optString(0) else ""
             match.put("settled", true).put("winner", finalWinner).put("finishedAt", System.currentTimeMillis())
                 .put("lastActivityAt", System.currentTimeMillis())
             gameState.put("winner", finalWinner).put("coinRewards", coinRewards)
