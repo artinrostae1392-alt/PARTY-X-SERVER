@@ -2123,6 +2123,17 @@ class PartyXBackend(private val root: File) {
             match.put("gameState", fresh)
             save()
         }
+        if (match.optString("game") == "اسم و فامیل" &&
+            gameState.optString("result").isBlank() &&
+            gameState.optLong("roundStartedAt", 0L) <= 0L) {
+            // Name & Family is a simultaneous round: begin automatically on first state read.
+            gameState.put("roundStartedAt", now)
+            val readyPlayers = JSONArray()
+            for (i in 0 until players.length()) readyPlayers.put(players.optString(i))
+            gameState.put("roundReadyPlayers", readyPlayers)
+            match.put("gameState", gameState)
+            save()
+        }
         if (match.optString("game") == "نبرد موجودات" && gameState.optString("result").isBlank()) {
             val battleNow = System.currentTimeMillis()
             tickCreatureBattle(gameState, players, battleNow)
@@ -2133,11 +2144,9 @@ class PartyXBackend(private val root: File) {
             val subs = gameState.optJSONObject("submissions") ?: JSONObject()
             val seconds = gameState.optInt("roundDurationSeconds",60).coerceIn(15,180)
             val now = System.currentTimeMillis()
-            val earlyFinishAt = gameState.optLong("earlyFinishAt", 0L)
             val roundStartedAt = gameState.optLong("roundStartedAt", 0L)
             val normalTimeout = roundStartedAt > 0L && now - roundStartedAt >= seconds * 1000L
-            val earlyFinishDue = earlyFinishAt > 0L && now - earlyFinishAt >= 5000L
-            if (subs.length() < players.length() && (normalTimeout || earlyFinishDue)) {
+            if (subs.length() < players.length() && normalTimeout) {
                 val empty = JSONObject()
                 val verdict = JSONObject()
                 val keys = (state.optJSONObject("nameFamilyCategories") ?: JSONObject()).keys()
@@ -2191,7 +2200,6 @@ class PartyXBackend(private val root: File) {
                 .put("myRawSubmission", JSONObject(gameState.optJSONObject("rawSubmissions")?.optJSONObject(username)?.toString() ?: "{}"))
                 .put("myAcceptedSubmission", JSONObject(gameState.optJSONObject("submissions")?.optJSONObject(username)?.toString() ?: "{}"))
                 .put("myValidation", JSONObject(gameState.optJSONObject("validation")?.optJSONObject(username)?.toString() ?: "{}"))
-                .put("earlyFinishRemainingMs", if (gameState.optLong("earlyFinishAt",0L) > 0L) (gameState.optLong("earlyFinishAt") + 5000L - System.currentTimeMillis()).coerceAtLeast(0L) else 0L)
             val active = JSONArray()
             val categories = state.optJSONObject("nameFamilyCategories") ?: JSONObject()
             val categoryKeys = categories.keys()
@@ -2790,9 +2798,6 @@ class PartyXBackend(private val root: File) {
             val rawSubmissions = current.optJSONObject("rawSubmissions") ?: JSONObject().also { current.put("rawSubmissions", it) }
             rawSubmissions.put(username, JSONObject(incoming.toString()))
             submissions.put(username, answers)
-            if (action.optString("type") == "finish_round") {
-                current.put("earlyFinishAt", System.currentTimeMillis()).put("earlyFinishBy", username)
-            }
             if (submissions.length() >= players.length()) completeTimedNameFamilyRound(current, players)
         }
         if (game == "اسم و فامیل" && action.optString("type") == "report_round_answers") {
