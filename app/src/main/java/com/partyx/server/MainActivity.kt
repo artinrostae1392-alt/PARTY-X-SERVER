@@ -1539,9 +1539,15 @@ class MainActivity : ComponentActivity() {
                                 }
                                 val manifest=JSONObject().put("versionName",apkName.ifBlank{versionName.trim()}).put("versionCode",apkCode).put("packageName",packageInfo.packageName).put("topic",releaseTopic.trim()).put("notes",notes.trim()).put("forceUpdate",forceUpdate).put("apkPath","/update/latest.apk").put("sha256",sha256).put("sizeBytes",archive.length()).put("publishedAt",System.currentTimeMillis())
                                 val manifestTemp=File(dir,"latest.json.new")
-                                manifestTemp.writeText(manifest.toString(),Charsets.UTF_8)
                                 val manifestTarget=File(dir,"latest.json")
-                                if(!manifestTemp.renameTo(manifestTarget)) error("فایل اطلاعات نسخه منتشر نشد؛ فایل APK جدید آماده است اما manifest باید بررسی شود.")
+                                val manifestBackup=File(dir,"latest.json.previous")
+                                manifestTemp.writeText(manifest.toString(),Charsets.UTF_8)
+                                if(manifestBackup.exists()) manifestBackup.delete()
+                                if(manifestTarget.exists() && !manifestTarget.renameTo(manifestBackup)) error("اطلاعات نسخهٔ فعال فعلی قابل پشتیبان‌گیری نیست.")
+                                if(!manifestTemp.renameTo(manifestTarget)) {
+                                    if(manifestBackup.exists()) manifestBackup.renameTo(manifestTarget)
+                                    error("ثبت اطلاعات نسخهٔ جدید ناموفق بود؛ اطلاعات قبلی بازیابی شد.")
+                                }
                                 val updated=JSONArray()
                                 for(i in 0 until history.length()){
                                     val row=history.optJSONObject(i)?:continue
@@ -1555,6 +1561,7 @@ class MainActivity : ComponentActivity() {
                                 if(historyTarget.exists() && !historyTarget.delete()) error("تاریخچهٔ نسخه‌ها قابل جایگزینی نیست.")
                                 if(!historyTemp.renameTo(historyTarget)) error("ذخیرهٔ تاریخچهٔ نسخه‌ها ناموفق بود.")
                                 if(backup.exists()) backup.delete()
+                                if(manifestBackup.exists()) manifestBackup.delete()
                                 publishedVersions=(0 until updated.length()).mapNotNull{updated.optJSONObject(it)}.reversed()
                                 selectedApk=null
                                 selectedName="فایلی انتخاب نشده"
