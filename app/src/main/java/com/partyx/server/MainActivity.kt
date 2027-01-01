@@ -981,7 +981,40 @@ class MainActivity : ComponentActivity() {
                                 Column(Modifier.padding(11.dp)) {
                                     Text("مسابقه: " + report.optString("matchId") + " • حرف: " + report.optString("letter"),color=Gold,fontWeight=FontWeight.Bold)
                                     Text("گزارش‌دهنده: @" + report.optString("reporter"),color=MutedColor,fontSize=10.sp)
-                                    if(report.optString("reportType") == "name_family_round") {
+                                    if(report.optBoolean("gameReport") && report.optString("reportType") != "name_family_round") {
+                                        val field = report.optString("field")
+                                        val categoryTitle = nameFamilyConfig.optJSONObject("categories")?.optJSONObject(field)?.optString("title", field) ?: field
+                                        Text("واژهٔ گزارش‌شده: ${report.optString("answer")}",color=Color(0xFFFFD36A),fontSize=18.sp,fontWeight=FontWeight.Black,modifier=Modifier.padding(top=10.dp))
+                                        Text("موضوع: $categoryTitle  •  حرف مرحله: ${report.optString("letter")}",color=Cream,fontSize=11.sp)
+                                        Text("گزارش‌دهنده: @${report.optString("reporter")}",color=MutedColor,fontSize=10.sp)
+                                        Text("تشخیص ربات: ${when(report.optString("botVerdict")) { "valid" -> "تأیید کرده"; "wrong_letter" -> "به‌خاطر حرف اول رد کرده"; "unknown_meaning" -> "واژه را نشناخته"; else -> "نامشخص" }}",color=MutedColor,fontSize=10.sp)
+                                        if(report.optBoolean("reviewed")) {
+                                            Text(if(report.optString("decision")=="approved") {
+                                                if(report.optBoolean("dictionaryAdded")) "تأیید شد و به لغت‌نامه اضافه شد." else "تأیید شد؛ این واژه از قبل در لغت‌نامه بود."
+                                            } else "گزارش رد شد: ${report.optString("reviewReason")}",
+                                                color=if(report.optString("decision")=="approved") Color(0xFF69DDA4) else Color(0xFFFF9A83),fontSize=11.sp,fontWeight=FontWeight.Bold)
+                                        } else {
+                                            var rejectWordReason by remember(report.optString("id")) { mutableStateOf("") }
+                                            Button(onClick={
+                                                val result=httpServer?.reviewNameFamilyAnswer(httpServer!!.adminKey(),report.optString("id"),true)
+                                                if(result?.optBoolean("success")==true) {
+                                                    reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","approved").put("dictionaryAdded",result.optBoolean("dictionaryAdded")) else old }
+                                                    val config=httpServer?.nameFamilyAdminConfig(httpServer!!.adminKey())
+                                                    if(config?.optJSONObject("dictionary")!=null) nameFamilyConfig=JSONObject(nameFamilyConfig.toString()).put("dictionary",config.optJSONObject("dictionary"))
+                                                    adminMessage=if(result.optBoolean("dictionaryAdded")) "واژه تأیید و به لغت‌نامه اضافه شد." else "واژه تأیید شد؛ از قبل در لغت‌نامه وجود داشت."
+                                                } else adminMessage="تأیید واژه ناموفق بود: ${result?.optString("error") ?: "اتصال برقرار نشد"}"
+                                            },modifier=Modifier.fillMaxWidth().padding(top=9.dp),colors=ButtonDefaults.buttonColors(containerColor=Gold,contentColor=Deep)) { Text("✓ تأیید و افزودن به لغت‌نامه") }
+                                            OutlinedTextField(value=rejectWordReason,onValueChange={rejectWordReason=it.take(240)},label={Text("دلیل رد واژه")},modifier=Modifier.fillMaxWidth().padding(top=6.dp),singleLine=false,minLines=1,maxLines=2)
+                                            OutlinedButton(onClick={
+                                                val result=httpServer?.reviewNameFamilyAnswer(httpServer!!.adminKey(),report.optString("id"),false,rejectWordReason)
+                                                if(result?.optBoolean("success")==true) {
+                                                    reportRows=reportRows.map { old -> if(old.optString("id")==report.optString("id")) JSONObject(old.toString()).put("reviewed",true).put("decision","rejected").put("reviewReason",rejectWordReason) else old }
+                                                    adminMessage="گزارش واژه رد شد."
+                                                } else adminMessage="رد واژه ناموفق بود: ${result?.optString("error") ?: "اتصال برقرار نشد"}"
+                                            },enabled=rejectWordReason.trim().length>=3,modifier=Modifier.fillMaxWidth().padding(top=5.dp)) { Text("رد گزارش",color=Gold) }
+                                        }
+                                    } else if(report.optString("reportType") == "name_family_round") {
+
                                         val all=report.optJSONObject("allAnswers") ?: JSONObject()
                                         var decisions by remember(report.optString("id")) { mutableStateOf<Map<String,Boolean>>(emptyMap()) }
                                         val playerKeys=all.keys()
