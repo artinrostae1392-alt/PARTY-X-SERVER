@@ -895,6 +895,41 @@ class PartyXBackend(private val root: File) {
         JSONObject().put("reports", result).put("total", result.length())
     }
 
+    fun adminReviewNameFamilyAnswer(key: String, reportId: String, approve: Boolean, reasonInput: String = ""): JSONObject = synchronized(lock) {
+        if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
+        val reports = state.getJSONArray("reports")
+        val report = (0 until reports.length()).mapNotNull { reports.optJSONObject(it) }
+            .firstOrNull { it.optString("id") == reportId && it.optBoolean("gameReport") && it.optString("reportType") != "name_family_round" }
+            ?: return@synchronized JSONObject().put("error", "report_not_found")
+        if (report.optBoolean("reviewed")) return@synchronized JSONObject().put("error", "already_reviewed")
+        val field = report.optString("field").trim().take(24)
+        val answer = report.optString("answer").trim().take(80)
+        val category = state.optJSONObject("nameFamilyCategories")?.optJSONObject(field)
+            ?: return@synchronized JSONObject().put("error", "category_not_found")
+        if (answer.isBlank() || !category.optBoolean("enabled", false))
+            return@synchronized JSONObject().put("error", "invalid_answer")
+        if (approve) {
+            val normalizedAnswer = normalizePersianAnswer(answer)
+            val normalizedLetter = normalizePersianAnswer(report.optString("letter")).take(1)
+            if (normalizedLetter.isBlank() || !normalizedAnswer.startsWith(normalizedLetter))
+                return@synchronized JSONObject().put("error", "answer_letter_mismatch")
+            val dictionary = state.getJSONObject("nameFamilyDictionary")
+            val words = dictionary.optJSONArray(field) ?: JSONArray().also { dictionary.put(field, it) }
+            val exists = (0 until words.length()).any { normalizePersianAnswer(words.optString(it)) == normalizedAnswer }
+            if (!exists) words.put(answer)
+            report.put("decision", "approved").put("dictionaryAdded", !exists)
+        } else {
+            val reason = reasonInput.trim().take(240)
+            if (reason.length < 3) return@synchronized JSONObject().put("error", "reason_required")
+            report.put("decision", "rejected").put("reviewReason", reason)
+        }
+        report.put("reviewed", true).put("reviewedAt", System.currentTimeMillis())
+        save()
+        JSONObject().put("success", true).put("approved", approve)
+            .put("dictionaryAdded", approve && report.optBoolean("dictionaryAdded"))
+            .put("field", field).put("answer", answer)
+    }
+
     fun adminResolveNameFamilyRoundReport(key: String, reportId: String, decisions: JSONObject): JSONObject = synchronized(lock) {
         if (!isAdmin(key)) return@synchronized JSONObject().put("error", "unauthorized")
         val reports = state.getJSONArray("reports")
