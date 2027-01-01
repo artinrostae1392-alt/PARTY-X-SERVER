@@ -2826,8 +2826,12 @@ class PartyXBackend(private val root: File) {
         if (game == "اسم و فامیل" && action.optString("type") == "report_answer") {
             val target = cleanName(action.optString("target"))
             val field = action.optString("field").take(24)
-            val answer = action.optString("answer").take(80)
-            if (field !in listOf("name","surname","city","country","food","animal") || answer.isBlank())
+            val answer = action.optString("answer").trim().take(80)
+            val category = state.optJSONObject("nameFamilyCategories")?.optJSONObject(field)
+            val targetIsPlayer = (0 until players.length()).any { players.optString(it).equals(target, true) }
+            val rawAnswer = current.optJSONObject("rawSubmissions")?.optJSONObject(target)?.optString(field).orEmpty()
+            if (!targetIsPlayer || category?.optBoolean("enabled", false) != true || answer.isBlank() ||
+                normalizePersianAnswer(rawAnswer) != normalizePersianAnswer(answer))
                 return@synchronized JSONObject().put("error", "invalid_game_report")
             val reports = state.getJSONArray("reports")
             val verdict = current.optJSONObject("validation")?.optJSONObject(target)?.optString(field, "unknown") ?: "unknown"
