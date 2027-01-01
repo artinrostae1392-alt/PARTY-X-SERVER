@@ -2825,17 +2825,27 @@ class PartyXBackend(private val root: File) {
         }
         if (game == "اسم و فامیل" && action.optString("type") == "report_answer") {
             val target = cleanName(action.optString("target"))
-            val field = action.optString("field").take(24)
+            val field = action.optString("field").trim().take(24)
             val answer = action.optString("answer").trim().take(80)
             val category = state.optJSONObject("nameFamilyCategories")?.optJSONObject(field)
-            val targetIsPlayer = (0 until players.length()).any { players.optString(it).equals(target, true) }
-            val rawAnswer = current.optJSONObject("rawSubmissions")?.optJSONObject(target)?.optString(field).orEmpty()
-            if (!targetIsPlayer || category?.optBoolean("enabled", false) != true || answer.isBlank() ||
+            val isOwnPlayer = target.equals(username, true) &&
+                (0 until players.length()).any { players.optString(it).equals(username, true) }
+            val rawAnswer = current.optJSONObject("rawSubmissions")?.optJSONObject(username)?.optString(field).orEmpty()
+            if (current.optString("result") != "round_complete" ||
+                !isOwnPlayer || category?.optBoolean("enabled", false) != true || answer.isBlank() ||
                 normalizePersianAnswer(rawAnswer) != normalizePersianAnswer(answer))
                 return@synchronized JSONObject().put("error", "invalid_game_report")
             val reports = state.getJSONArray("reports")
-            val verdict = current.optJSONObject("validation")?.optJSONObject(target)?.optString(field, "unknown") ?: "unknown"
-            val acceptedAnswer = current.optJSONObject("submissions")?.optJSONObject(target)?.optString(field).orEmpty()
+            val duplicate = (0 until reports.length()).mapNotNull { reports.optJSONObject(it) }.any {
+                it.optBoolean("gameReport", false) &&
+                    it.optString("matchId") == matchId &&
+                    it.optString("reporter").equals(username, true) &&
+                    it.optString("field") == field
+            }
+            if (duplicate) return@synchronized JSONObject().put("success", true)
+                .put("alreadyReported", true)
+            val verdict = current.optJSONObject("validation")?.optJSONObject(username)?.optString(field, "unknown") ?: "unknown"
+            val acceptedAnswer = current.optJSONObject("submissions")?.optJSONObject(username)?.optString(field).orEmpty()
             val verdictText = when (verdict) {
                 "valid" -> "ربات پاسخ را پذیرفته است"
                 "wrong_letter" -> "ربات به‌دلیل حرف نادرست حذف کرده است"
@@ -2845,7 +2855,7 @@ class PartyXBackend(private val root: File) {
             val report = JSONObject()
                 .put("id", UUID.randomUUID().toString())
                 .put("reporter", username)
-                .put("target", target)
+                .put("target", username)
                 .put("reason", "اعتراض به تشخیص ربات اسم‌وفامیل | مسابقه: $matchId | موضوع: $field | پاسخ ارسالی: $answer | تشخیص ربات: $verdictText")
                 .put("gameReport", true)
                 .put("matchId", matchId)
