@@ -2123,7 +2123,7 @@ class PartyXBackend(private val root: File) {
                     pieces.put(players.optString(i), JSONArray().put(-1).put(-1).put(-1).put(-1))
                 }
                 fresh.put("pieces", pieces).put("turnIndex", 0).put("dice", 0).put("rolled", false)
-                    .put("winner", "").put("safeCells", JSONArray(listOf(0, 8, 13, 21, 26, 34, 39, 47)))
+                    .put("sixStreak", 0).put("winner", "").put("safeCells", JSONArray(listOf(0, 8, 13, 21, 26, 34, 39, 47)))
             } else if (selectedGame == "اسم و فامیل") {
                 val persianLetters = listOf(
                     "ا", "ب", "پ", "ت", "ث", "ج", "چ", "ح",
@@ -2460,15 +2460,26 @@ class PartyXBackend(private val root: File) {
                 "roll_dice" -> {
                     if (current.optBoolean("rolled", false)) return@synchronized JSONObject().put("error", "already_rolled")
                     val dice = Random.nextInt(1, 7)
-                    current.put("dice", dice).put("rolled", true)
+                    val nextSixStreak = if (dice == 6) current.optInt("sixStreak", 0) + 1 else 0
+                    if (nextSixStreak >= 3) {
+                        current.put("sixStreak", 0).put("rolled", false).put("dice", 0)
+                            .put("turnIndex", (turnIndex + 1) % players.length())
+                            .put("lastMessage", "سه بار پشت سر هم ۶ آوردی؛ نوبتت از دست رفت.")
+                        save()
+                        return@synchronized JSONObject().put("success", true).put("dice", dice)
+                            .put("canMove", false).put("turnSkipped", true)
+                    }
+                    current.put("sixStreak", nextSixStreak).put("dice", dice).put("rolled", true)
                     val canMove = (0 until 4).any { i ->
                         val position = ownPieces.optInt(i, -1)
                         if (position < 0) dice == 6 else position + dice <= 57
                     }
                     if (!canMove) {
-                        current.put("rolled", false).put("dice", 0)
-                        current.put("turnIndex", (turnIndex + 1) % players.length())
-                        current.put("lastMessage", "حرکت مجاز نداشتی؛ نوبت بعدی.")
+                        current.put("rolled", false).put("dice", 0).put("sixStreak", 0)
+                            .put("turnIndex", (turnIndex + 1) % players.length())
+                            .put("lastMessage", "هیچ مهره‌ای حرکت مجاز نداشت؛ نوبت بعدی.")
+                    } else {
+                        current.put("lastMessage", if (dice == 6) "۶ آوردی؛ می‌توانی مهره خارج کنی یا حرکت بدهی و دوباره تاس بیندازی." else "تاس $dice؛ یکی از مهره‌های روشن را انتخاب کن.")
                     }
                     save()
                     return@synchronized JSONObject().put("success", true).put("dice", dice).put("canMove", canMove)
@@ -2483,6 +2494,7 @@ class PartyXBackend(private val root: File) {
                     val newPosition = if (oldPosition < 0) 0 else oldPosition + dice
                     if (newPosition > 57) return@synchronized JSONObject().put("error", "move_too_far")
                     ownPieces.put(pieceIndex, newPosition)
+                    if (dice != 6) current.put("sixStreak", 0)
                     var captured = ""
                     if (newPosition in 0..51) {
                         val startOffset = (turnIndex * 13) % 52
